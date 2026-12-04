@@ -106,7 +106,15 @@ async function run() {
     for (const tbl of TABLES_IN_ORDER) {
       const rows = data[tbl.name];
       if (rows.length > 0) {
-        await tbl.model.bulkCreate(rows, { transaction: t, validate: false });
+        if (tbl.name === 'ticket_counters') {
+          await tbl.model.bulkCreate(rows, {
+            transaction: t,
+            validate: false,
+            updateOnDuplicate: ['lastSequence', 'updatedAt'],
+          });
+        } else {
+          await tbl.model.bulkCreate(rows, { transaction: t, validate: false });
+        }
       }
     }
   });
@@ -129,7 +137,7 @@ run()
   .then(() => sequelize.close())
   .then(() => process.exit(0))
   .catch(async (err) => {
-    console.error('Backup restore failed:', err.message);
+    console.error('Backup restore failed:', err.parent?.sqlMessage || err.message);
     await sequelize.close().catch(() => {});
     process.exit(1);
   });
