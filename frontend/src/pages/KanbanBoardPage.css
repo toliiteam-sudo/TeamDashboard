@@ -1,0 +1,234 @@
+.tolii-kanban-toolbar {
+  margin-bottom: 12px;
+}
+
+.tolii-kanban-toolbar__row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.8fr) repeat(5, minmax(105px, auto));
+  gap: 8px;
+  align-items: center;
+}
+
+.tolii-kanban-toolbar__search .tolii-input-wrap {
+  height: 34px;
+}
+
+.tolii-qa-banner {
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-lg);
+  padding: 10px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.tolii-qa-banner__tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--tolii-blue);
+  flex-shrink: 0;
+}
+
+.tolii-qa-banner__text {
+  color: var(--tolii-ink);
+}
+
+.tolii-kanban-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.tolii-kanban-col {
+  background-color: #F3F5F8;
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  min-height: 460px;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.tolii-kanban-col--dragover {
+  background-color: var(--tolii-soft);
+  border-color: var(--tolii-blue);
+}
+
+.tolii-kanban-col__header {
+  margin-bottom: 12px;
+}
+
+.tolii-kanban-col__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tolii-kanban-col__title-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--tolii-ink);
+}
+
+.tolii-kanban-col__count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tolii-muted);
+}
+
+.tolii-kanban-col__sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--tolii-muted);
+}
+
+.tolii-kanban-col__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tolii-kanban-card {
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+
+.tolii-kanban-card:hover {
+  border-color: #CBD5E1;
+}
+
+.tolii-kanban-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.tolii-kanban-card__grip {
+  color: var(--tolii-grey);
+  display: inline-flex;
+  cursor: grab;
+}
+
+.tolii-kanban-card__title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--tolii-ink);
+  margin-bottom: 10px;
+}
+
+.tolii-kanban-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--tolii-line);
+}
+
+.tolii-kanban-card__module {
+  font-size: 11.5px;
+  color: var(--tolii-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tolii-kanban-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.tolii-kanban-card__due-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tolii-kanban-card__date {
+  font-size: 11.5px;
+  color: var(--tolii-muted);
+  font-weight: 500;
+}
+
+.tolii-kanban-card__date--overdue {
+  color: var(--tolii-red);
+  font-weight: 600;
+}
+
+.tolii-kanban-card__replies {
+  font-size: 11px;
+  color: var(--tolii-muted);
+}
+
+.tolii-kanban-add-btn {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 12px;
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tolii-ink);
+  cursor: pointer;
+}
+
+.tolii-kanban-add-btn:hover {
+  background-color: var(--tolii-soft);
+}
+
+.tolii-verification-restricted {
+  background-color: #FEF7EA;
+  border: 1px solid #F7DFB3;
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.tolii-verification-restricted__title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9A5B13;
+}
+
+.tolii-verification-restricted__sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #9A5B13;
+}
+
+@media (max-width: 1180px) {
+  .tolii-kanban-toolbar__row {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+
+  .tolii-kanban-toolbar__search {
+    grid-column: 1 / -1;
+  }
+
+  .tolii-kanban-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .tolii-kanban-grid {
+    grid-template-columns: 1fr;
+  }
+}

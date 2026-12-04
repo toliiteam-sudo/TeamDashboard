@@ -1,0 +1,31 @@
+.tolii-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tolii-tab {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--tolii-line);
+  background-color: var(--tolii-white);
+  color: var(--tolii-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.tolii-tab:hover {
+  background-color: var(--tolii-light);
+  color: var(--tolii-ink);
+}
+
+.tolii-tab--active {
+  background-color: var(--tolii-soft);
+  border-color: var(--tolii-soft);
+  color: var(--tolii-blue);
+  font-weight: 600;
+}

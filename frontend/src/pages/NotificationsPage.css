@@ -1,0 +1,98 @@
+.tolii-notif-tabs {
+  margin-bottom: 14px;
+}
+
+.tolii-notif-card {
+  overflow: hidden;
+}
+
+.tolii-notif-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.tolii-notif-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--tolii-line);
+  background-color: var(--tolii-white);
+  transition: background-color 0.12s ease;
+}
+
+.tolii-notif-row:last-child {
+  border-bottom: none;
+}
+
+.tolii-notif-row--unread {
+  background-color: #F6F9FE;
+}
+
+.tolii-notif-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background-color: var(--tolii-soft);
+  color: var(--tolii-blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tolii-notif-icon--danger {
+  background-color: #FEE4E2;
+  color: var(--tolii-red);
+}
+
+.tolii-notif-body {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.tolii-notif-category {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tolii-blue);
+  margin-bottom: 2px;
+}
+
+.tolii-notif-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tolii-ink);
+}
+
+.tolii-notif-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tolii-blue);
+}
+
+.tolii-notif-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.tolii-notif-time {
+  font-size: 11.5px;
+  color: var(--tolii-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .tolii-notif-row {
+    flex-wrap: wrap;
+  }
+
+  .tolii-notif-right {
+    width: 100%;
+    justify-content: space-between;
+    padding-left: 48px;
+  }
+}

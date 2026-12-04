@@ -1,0 +1,170 @@
+.tolii-team-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tolii-team-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tolii-member-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tolii-member-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tolii-member-card__user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tolii-member-card__name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  line-height: 1.25;
+}
+
+.tolii-member-card__role {
+  font-size: 11.5px;
+  color: var(--tolii-muted);
+}
+
+.tolii-member-more-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--tolii-line);
+  background-color: var(--tolii-white);
+  color: var(--tolii-muted);
+  cursor: pointer;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tolii-member-more-btn:hover {
+  background-color: var(--tolii-light);
+}
+
+.tolii-member-workload-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tolii-member-kpi-box {
+  background-color: var(--tolii-light);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.tolii-member-kpi-box--completed {
+  background-color: #ECFDF3;
+}
+
+.tolii-member-kpi-box--total {
+  background-color: #EFF4FF;
+}
+
+.tolii-member-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tolii-member-stats--sub {
+  padding-top: 2px;
+}
+
+.tolii-member-stat__val {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  line-height: 1.2;
+}
+
+.tolii-member-substat__val {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  line-height: 1.2;
+}
+
+.tolii-member-stat__val--green {
+  color: #067647;
+}
+
+.tolii-member-stat__val--blue {
+  color: #063E9E;
+}
+
+.tolii-member-stat__val--red {
+  color: var(--tolii-red);
+}
+
+.tolii-member-stat__lbl {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--tolii-muted);
+}
+
+.tolii-member-card__footer {
+  display: flex;
+}
+
+.tolii-team-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.tolii-team-bar-row {
+  display: grid;
+  grid-template-columns: 96px 1fr 78px;
+  align-items: center;
+  gap: 14px;
+}
+
+.tolii-team-bar-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tolii-ink);
+}
+
+.tolii-team-bar-count {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tolii-ink);
+  text-align: right;
+}
+
+.tolii-team-table-head {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-bottom: 1px solid var(--tolii-line);
+}
+
+@media (max-width: 1080px) {
+  .tolii-team-cards {
+    grid-template-columns: 1fr;
+  }
+}

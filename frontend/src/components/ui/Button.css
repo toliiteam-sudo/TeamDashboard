@@ -1,0 +1,124 @@
+.tolii-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  white-space: nowrap;
+}
+
+.tolii-btn--sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.tolii-btn--lg {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 13.5px;
+}
+
+.tolii-btn--full {
+  width: 100%;
+}
+
+.tolii-btn--align-left {
+  justify-content: flex-start;
+}
+
+/* Primary */
+.tolii-btn--primary {
+  background-color: var(--tolii-blue);
+  color: var(--tolii-white);
+  border-color: var(--tolii-blue);
+}
+
+.tolii-btn--primary:hover:not(:disabled) {
+  background-color: var(--tolii-navy);
+  border-color: var(--tolii-navy);
+}
+
+.tolii-btn--primary:active:not(:disabled) {
+  background-color: var(--tolii-navy);
+}
+
+.tolii-btn--primary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tolii-btn--primary:disabled {
+  background-color: var(--tolii-light);
+  border-color: var(--tolii-line);
+  color: var(--tolii-grey);
+  cursor: not-allowed;
+}
+
+.tolii-btn--primary.tolii-btn--danger {
+  background-color: var(--tolii-red);
+  border-color: var(--tolii-red);
+  color: var(--tolii-white);
+}
+
+/* Secondary */
+.tolii-btn--secondary {
+  background-color: var(--tolii-white);
+  color: var(--tolii-ink);
+  border-color: var(--tolii-line);
+}
+
+.tolii-btn--secondary:hover:not(:disabled) {
+  background-color: var(--tolii-soft);
+  border-color: var(--tolii-line);
+}
+
+.tolii-btn--secondary:active:not(:disabled) {
+  background-color: var(--tolii-soft);
+}
+
+.tolii-btn--secondary:focus-visible {
+  outline: none;
+  border-color: var(--tolii-blue);
+  box-shadow: var(--focus-ring);
+}
+
+.tolii-btn--secondary:disabled {
+  background-color: var(--tolii-light);
+  border-color: var(--tolii-line);
+  color: var(--tolii-grey);
+  cursor: not-allowed;
+}
+
+.tolii-btn--secondary.tolii-btn--danger {
+  border-color: var(--tolii-red);
+  color: var(--tolii-ink);
+}
+
+.tolii-btn--loading {
+  opacity: 0.92;
+  cursor: wait;
+}
+
+.tolii-btn__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: tolii-spin 0.65s linear infinite;
+}
+
+@keyframes tolii-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

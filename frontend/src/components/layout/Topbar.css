@@ -1,0 +1,140 @@
+.tolii-topbar {
+  height: var(--topbar-height);
+  background-color: var(--tolii-white);
+  border-bottom: 1px solid var(--tolii-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.tolii-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tolii-topbar__menu-btn {
+  display: none;
+  border: 1px solid var(--tolii-line);
+  background: var(--tolii-white);
+  color: var(--tolii-ink);
+  border-radius: var(--radius-md);
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tolii-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.tolii-breadcrumb__root {
+  color: var(--tolii-muted);
+  font-weight: 400;
+}
+
+.tolii-breadcrumb__sep {
+  color: var(--tolii-grey);
+}
+
+.tolii-breadcrumb__current {
+  color: var(--tolii-ink);
+  font-weight: 600;
+}
+
+.tolii-topbar__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tolii-topbar-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 224px;
+  height: 34px;
+  background-color: var(--tolii-bg);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-md);
+}
+
+.tolii-topbar-search:focus-within {
+  background-color: var(--tolii-white);
+  border-color: var(--tolii-blue);
+  box-shadow: var(--focus-ring);
+}
+
+.tolii-topbar-search__icon {
+  display: inline-flex;
+  color: var(--tolii-muted);
+  padding-left: 10px;
+}
+
+.tolii-topbar-search__input {
+  width: 100%;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 0 10px 0 7px;
+  font-size: 12.5px;
+  color: var(--tolii-ink);
+}
+
+.tolii-topbar-search__input::placeholder {
+  color: var(--tolii-muted);
+}
+
+.tolii-topbar-bell {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--tolii-line);
+  background-color: var(--tolii-white);
+  color: var(--tolii-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tolii-topbar-bell:hover {
+  background-color: var(--tolii-light);
+}
+
+.tolii-topbar-bell__dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--tolii-red);
+}
+
+@media (max-width: 900px) {
+  .tolii-topbar {
+    padding: 0 16px;
+  }
+
+  .tolii-topbar__menu-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 640px) {
+  .tolii-topbar-search {
+    width: 150px;
+  }
+}

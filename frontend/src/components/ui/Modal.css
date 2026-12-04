@@ -1,0 +1,58 @@
+.tolii-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(24, 34, 48, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}
+
+.tolii-modal {
+  width: 100%;
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+
+.tolii-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--tolii-line);
+}
+
+.tolii-modal__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+}
+
+.tolii-modal__subtitle {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--tolii-muted);
+}
+
+.tolii-modal__close {
+  border: none;
+  background: transparent;
+  color: var(--tolii-muted);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.tolii-modal__close:hover {
+  background-color: var(--tolii-light);
+  color: var(--tolii-ink);
+}
+
+.tolii-modal__body {
+  padding: 18px 20px 20px;
+}

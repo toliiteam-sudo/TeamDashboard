@@ -1,0 +1,203 @@
+.tolii-login {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+}
+
+.tolii-login__left {
+  background-color: var(--tolii-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 28px;
+}
+
+.tolii-login__form-container {
+  width: 100%;
+  max-width: 340px;
+}
+
+.tolii-login__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.tolii-login__brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background-color: var(--tolii-blue);
+  color: var(--tolii-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tolii-login__brand-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  line-height: 1.2;
+}
+
+.tolii-login__brand-sub {
+  font-size: 11.5px;
+  color: var(--tolii-muted);
+  line-height: 1.2;
+}
+
+.tolii-login__title {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: var(--tolii-ink);
+  margin-bottom: 8px;
+}
+
+.tolii-login__subtitle {
+  font-size: 13px;
+  color: var(--tolii-muted);
+  margin-bottom: 22px;
+}
+
+.tolii-login__info-banner {
+  background-color: var(--tolii-soft);
+  border: 1px solid #BFD4F7;
+  color: var(--tolii-blue);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-bottom: 14px;
+}
+
+.tolii-login__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tolii-login__link-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--tolii-blue);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+}
+
+.tolii-login__forgot {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--tolii-blue);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+  margin-top: -2px;
+}
+
+.tolii-login__submit {
+  margin-top: 2px;
+}
+
+.tolii-login__private-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 16px;
+  font-size: 12px;
+  color: var(--tolii-muted);
+}
+
+/* Right Navy Hero Panel */
+.tolii-login__right {
+  background-color: var(--tolii-navy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 52px;
+}
+
+.tolii-login__hero {
+  width: 100%;
+  max-width: 460px;
+}
+
+.tolii-login__kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #93B4E8;
+  margin-bottom: 14px;
+}
+
+.tolii-login__hero-title {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+  color: var(--tolii-white);
+  margin-bottom: 14px;
+}
+
+.tolii-login__hero-subtitle {
+  font-size: 14px;
+  color: #CBD7EB;
+  margin-bottom: 24px;
+}
+
+.tolii-login__handoff-card {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-xl);
+  padding: 18px 20px;
+}
+
+.tolii-login__handoff-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #93B4E8;
+  margin-bottom: 8px;
+}
+
+.tolii-login__handoff-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--tolii-white);
+  margin-bottom: 14px;
+}
+
+.tolii-login__handoff-flow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tolii-login__arrow {
+  color: #93B4E8;
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .tolii-login {
+    grid-template-columns: 1fr;
+  }
+
+  .tolii-login__right {
+    padding: 36px 24px;
+  }
+}

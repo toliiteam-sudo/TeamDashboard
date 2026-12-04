@@ -1,0 +1,15 @@
+.tolii-member-profile-stats {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.tolii-member-inline-stat {
+  font-size: 13px;
+  color: var(--tolii-ink);
+}
+
+.tolii-member-inline-stat strong {
+  font-weight: 700;
+}

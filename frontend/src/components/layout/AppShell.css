@@ -1,0 +1,24 @@
+.tolii-shell {
+  display: flex;
+  min-height: 100vh;
+  background-color: var(--tolii-bg);
+}
+
+.tolii-shell__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tolii-shell__content {
+  padding: 24px 28px 36px;
+  max-width: 1440px;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .tolii-shell__content {
+    padding: 20px 16px 28px;
+  }
+}

@@ -1,0 +1,71 @@
+:root {
+  /* TOLII Color Foundations */
+  --tolii-blue: #063E9E;
+  --tolii-navy: #082C65;
+  --tolii-soft: #EAF2FF;
+  --tolii-light: #F4F7FC;
+  --tolii-bg: #F7F8FA;
+  --tolii-white: #FFFFFF;
+  --tolii-ink: #182230;
+  --tolii-muted: #667085;
+  --tolii-line: #E4E7EC;
+  --tolii-green: #16A36A;
+  --tolii-orange: #E59A32;
+  --tolii-red: #D92D20;
+  --tolii-grey: #98A2B3;
+
+  /* Semantic Surface & Badge Tints */
+  --tolii-badge-todo-bg: #F2F4F7;
+  --tolii-badge-todo-text: #475467;
+  --tolii-badge-progress-bg: #EAF2FF;
+  --tolii-badge-progress-text: #063E9E;
+  --tolii-badge-done-bg: #FEF3C7;
+  --tolii-badge-done-text: #B45309;
+  --tolii-badge-verified-bg: #DCFCE7;
+  --tolii-badge-verified-text: #15803D;
+
+  --tolii-priority-low-bg: #F2F4F7;
+  --tolii-priority-low-text: #475467;
+  --tolii-priority-medium-bg: #EAF2FF;
+  --tolii-priority-medium-text: #063E9E;
+  --tolii-priority-high-bg: #FEF3C7;
+  --tolii-priority-high-text: #B45309;
+  --tolii-priority-critical-bg: #FEE4E2;
+  --tolii-priority-critical-text: #D92D20;
+
+  /* Avatar Tones */
+  --tolii-avatar-blue-bg: #EAF2FF;
+  --tolii-avatar-blue-text: #063E9E;
+  --tolii-avatar-purple-bg: #F3E8FF;
+  --tolii-avatar-purple-text: #7E22CE;
+  --tolii-avatar-green-bg: #DCFCE7;
+  --tolii-avatar-green-text: #16A36A;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* 8-point Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  /* Borders & Focus */
+  --border-default: 1px solid var(--tolii-line);
+  --focus-ring: 0 0 0 3px rgba(6, 62, 158, 0.14);
+
+  /* Layout Dimensions */
+  --sidebar-width: 210px;
+  --topbar-height: 56px;
+}

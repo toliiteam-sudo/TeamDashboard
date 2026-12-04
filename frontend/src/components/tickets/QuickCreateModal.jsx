@@ -1,0 +1,134 @@
+import React, { useState, useEffect } from 'react';
+import { Modal } from '../ui/Modal';
+import { Input, Textarea } from '../ui/Input';
+import { Select } from '../ui/Select';
+import { Button } from '../ui/Button';
+import { api } from '../../services/api';
+
+export function QuickCreateModal({ open, onClose, onCreated }) {
+  const [users, setUsers] = useState([]);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [type, setType] = useState('Bug');
+  const [priority, setPriority] = useState('HIGH');
+  const [moduleName, setModuleName] = useState('Booking');
+  const [assignee, setAssignee] = useState('');
+  const [deadline, setDeadline] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    api
+      .getUsers()
+      .then((res) => setUsers(res.users || []))
+      .catch(() => {});
+  }, [open]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!title.trim() || !description.trim()) {
+      setError('Please enter both a ticket title and description.');
+      return;
+    }
+    setError('');
+    setSubmitting(true);
+    try {
+      const res = await api.createTicket({
+        title: title.trim(),
+        description: description.trim(),
+        type,
+        priority,
+        module: moduleName,
+        assignees: assignee ? [assignee] : [],
+        deadline: deadline || null,
+      });
+      setTitle('');
+      setDescription('');
+      setAssignee('');
+      setDeadline('');
+      onCreated?.(res.ticket);
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Could not create ticket.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Quick Create Ticket"
+      subtitle="Create a ticket without leaving your current view."
+    >
+      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        {error && <div className="tolii-error-banner" style={{ marginBottom: 0 }}>{error}</div>}
+        <Input
+          label="Ticket title"
+          required
+          placeholder="e.g. Booking confirmation does not display"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <Textarea
+          label="Detailed description"
+          required
+          rows={3}
+          placeholder="Describe the issue or change, including context and impact."
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+          <Select
+            label="Ticket type"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+            options={['Bug', 'Feature', 'Suggestion', 'Task', 'QA']}
+          />
+          <Select
+            label="Priority"
+            value={priority}
+            onChange={(e) => setPriority(e.target.value)}
+            options={[
+              { value: 'LOW', label: 'Low' },
+              { value: 'MEDIUM', label: 'Medium' },
+              { value: 'HIGH', label: 'High' },
+              { value: 'CRITICAL', label: 'Critical' },
+            ]}
+          />
+          <Select
+            label="Module"
+            value={moduleName}
+            onChange={(e) => setModuleName(e.target.value)}
+            options={['Booking', 'Authentication', 'Payments', 'Activities', 'Community', 'Cafe', 'Profile', 'Notifications']}
+          />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <Select
+            label="Assignee"
+            placeholder="Unassigned"
+            value={assignee}
+            onChange={(e) => setAssignee(e.target.value)}
+            options={users.map((u) => ({ value: u._id, label: u.name }))}
+          />
+          <Input
+            label="Deadline"
+            type="date"
+            value={deadline}
+            onChange={(e) => setDeadline(e.target.value)}
+          />
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" loading={submitting}>
+            Create Ticket
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

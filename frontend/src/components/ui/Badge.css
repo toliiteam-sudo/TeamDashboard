@@ -1,0 +1,84 @@
+.tolii-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tolii-badge--status-todo {
+  background-color: var(--tolii-badge-todo-bg);
+  color: var(--tolii-badge-todo-text);
+}
+
+.tolii-badge--status-progress {
+  background-color: var(--tolii-badge-progress-bg);
+  color: var(--tolii-badge-progress-text);
+}
+
+.tolii-badge--status-done {
+  background-color: var(--tolii-badge-done-bg);
+  color: var(--tolii-badge-done-text);
+}
+
+.tolii-badge--status-verified {
+  background-color: var(--tolii-badge-verified-bg);
+  color: var(--tolii-badge-verified-text);
+}
+
+.tolii-badge--priority-low {
+  background-color: var(--tolii-priority-low-bg);
+  color: var(--tolii-priority-low-text);
+}
+
+.tolii-badge--priority-medium {
+  background-color: var(--tolii-priority-medium-bg);
+  color: var(--tolii-priority-medium-text);
+}
+
+.tolii-badge--priority-high {
+  background-color: var(--tolii-priority-high-bg);
+  color: var(--tolii-priority-high-text);
+}
+
+.tolii-badge--priority-critical {
+  background-color: var(--tolii-priority-critical-bg);
+  color: var(--tolii-priority-critical-text);
+}
+
+.tolii-release-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tolii-release-badge--current {
+  background-color: var(--tolii-badge-verified-bg);
+  color: var(--tolii-badge-verified-text);
+}
+
+.tolii-release-badge--archived {
+  background-color: var(--tolii-badge-todo-bg);
+  color: var(--tolii-badge-todo-text);
+}
+
+.tolii-release-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--tolii-green);
+}

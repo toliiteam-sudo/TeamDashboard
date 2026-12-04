@@ -1,0 +1,25 @@
+.tolii-card {
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-lg);
+}
+
+.tolii-card--tint {
+  background-color: var(--tolii-light);
+}
+
+.tolii-card--pad-none {
+  padding: 0;
+}
+
+.tolii-card--pad-sm {
+  padding: 12px 16px;
+}
+
+.tolii-card--pad-md {
+  padding: 18px 20px;
+}
+
+.tolii-card--pad-lg {
+  padding: 20px 24px;
+}

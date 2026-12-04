@@ -1,0 +1,99 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--tolii-ink);
+  background-color: var(--tolii-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+.tolii-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.tolii-page-title {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--tolii-ink);
+}
+
+.tolii-page-subtitle {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--tolii-muted);
+}
+
+.tolii-page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.tolii-state-message {
+  padding: 32px;
+  text-align: center;
+  color: var(--tolii-muted);
+  font-size: 13px;
+}
+
+.tolii-error-banner {
+  background-color: #FEF3F2;
+  border: 1px solid #FECDCA;
+  color: var(--tolii-red);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: var(--space-4);
+}
+
+.tolii-success-banner {
+  background-color: #ECFDF3;
+  border: 1px solid #ABEFC6;
+  color: #067647;
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: var(--space-4);
+}

@@ -1,0 +1,49 @@
+.tolii-mytasks-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.tolii-mytasks-kpi__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tolii-muted);
+  margin-bottom: 6px;
+}
+
+.tolii-mytasks-kpi__val {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--tolii-ink);
+  letter-spacing: -0.02em;
+}
+
+.tolii-mytasks-tabs {
+  margin-bottom: 14px;
+}
+
+.tolii-mytasks-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tolii-mytasks-due-reporter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 1100px) {
+  .tolii-mytasks-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .tolii-mytasks-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

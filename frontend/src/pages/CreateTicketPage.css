@@ -1,0 +1,236 @@
+.tolii-create-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 18px;
+  align-items: start;
+}
+
+.tolii-create-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tolii-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tolii-section-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+}
+
+.tolii-section-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--tolii-muted);
+}
+
+.tolii-form-cols-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.tolii-form-cols-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tolii-multiselect {
+  position: relative;
+}
+
+.tolii-multiselect__trigger {
+  width: 100%;
+  height: 38px;
+  padding: 0 28px 0 12px;
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--tolii-ink);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  position: relative;
+}
+
+.tolii-multiselect__placeholder {
+  color: var(--tolii-muted);
+}
+
+.tolii-multiselect__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tolii-multiselect__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.tolii-multiselect__option:hover {
+  background-color: var(--tolii-light);
+}
+
+.tolii-multiselect__role {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--tolii-muted);
+}
+
+.tolii-dropzone {
+  background-color: var(--tolii-light);
+  border: 1.5px dashed #BFD4F7;
+  border-radius: var(--radius-md);
+  padding: 20px 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.tolii-dropzone:hover,
+.tolii-dropzone--active {
+  background-color: var(--tolii-soft);
+  border-color: var(--tolii-blue);
+}
+
+.tolii-dropzone__input {
+  display: none;
+}
+
+.tolii-dropzone__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tolii-blue);
+}
+
+.tolii-dropzone__sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--tolii-muted);
+}
+
+.tolii-attachments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tolii-attachment-meta {
+  font-size: 12px;
+  color: var(--tolii-muted);
+}
+
+.tolii-create-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* Right Aside */
+.tolii-create-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 76px;
+}
+
+.tolii-ref-card {
+  border-color: #DCE7F9;
+}
+
+.tolii-ref-card__kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--tolii-blue);
+  margin-bottom: 6px;
+}
+
+.tolii-ref-card__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  margin-bottom: 6px;
+}
+
+.tolii-ref-card__body {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--tolii-muted);
+}
+
+.tolii-helpful-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  margin-bottom: 12px;
+}
+
+.tolii-helpful-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tolii-helpful-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--tolii-muted);
+}
+
+.tolii-helpful-num {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tolii-grey);
+}
+
+@media (max-width: 1020px) {
+  .tolii-create-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tolii-create-aside {
+    position: static;
+  }
+}
+
+@media (max-width: 720px) {
+  .tolii-form-cols-2,
+  .tolii-form-cols-3 {
+    grid-template-columns: 1fr;
+  }
+}

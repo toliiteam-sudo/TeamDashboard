@@ -1,0 +1,57 @@
+.tolii-rel-detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tolii-rel-notes-card {
+  overflow: hidden;
+}
+
+.tolii-rel-notes-card__head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--tolii-line);
+}
+
+.tolii-rel-notes-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.tolii-rel-notes-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--tolii-line);
+  cursor: pointer;
+}
+
+.tolii-rel-notes-row:last-child {
+  border-bottom: none;
+}
+
+.tolii-rel-notes-row:hover {
+  background-color: var(--tolii-bg);
+}
+
+.tolii-rel-notes-row__left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tolii-rel-notes-row__title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tolii-ink);
+}
+
+.tolii-rel-checklist-body {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--tolii-muted);
+  line-height: 1.55;
+}

@@ -1,0 +1,470 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { AppShell } from '../components/layout/AppShell';
+import { Card } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { Select } from '../components/ui/Select';
+import { Avatar } from '../components/ui/Avatar';
+import { StatusBadge, PriorityBadge } from '../components/ui/Badge';
+import { SearchIcon } from '../components/ui/Icons';
+import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
+import { formatShortDate, isTicketOverdue } from '../utils/formatters';
+import { api } from '../services/api';
+import './AllTicketsPage.css';
+
+export function AllTicketsPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const [tickets, setTickets] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selectedTicket, setSelectedTicket] = useState(null);
+
+  const [search, setSearch] = useState(searchParams.get('search') || '');
+  const [savedView, setSavedView] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [status, setStatus] = useState('ALL');
+  const [priority, setPriority] = useState('ALL');
+  const [ticketType, setTicketType] = useState('ALL');
+  const [assignee, setAssignee] = useState('ALL');
+  const [reporter, setReporter] = useState('ALL');
+  const [moduleName, setModuleName] = useState('ALL');
+  const [deadlineFilter, setDeadlineFilter] = useState('ALL');
+  const [createdDate, setCreatedDate] = useState('ALL');
+
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q !== null) setSearch(q);
+  }, [searchParams]);
+
+  const fetchTickets = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [res, userRes] = await Promise.all([
+        api.getTickets({
+          search,
+          sort,
+          status,
+          priority,
+          type: ticketType,
+          assignee,
+          reporter,
+          module: moduleName,
+          deadline: deadlineFilter,
+          createdDate,
+          page,
+          limit: 10,
+        }),
+        api.getUsers(),
+      ]);
+      setTickets(res.tickets || []);
+      setTotal(res.total || 0);
+      setTotalPages(res.totalPages || 1);
+      setUsers(userRes.users || []);
+    } catch (err) {
+      setError(err.message || 'Failed to load tickets.');
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    search,
+    sort,
+    status,
+    priority,
+    ticketType,
+    assignee,
+    reporter,
+    moduleName,
+    deadlineFilter,
+    createdDate,
+    page,
+  ]);
+
+  useEffect(() => {
+    fetchTickets();
+  }, [fetchTickets]);
+
+  const handleSavedView = (val) => {
+    setSavedView(val);
+    setPage(1);
+    if (val === 'all') {
+      setStatus('ALL');
+      setPriority('ALL');
+      setDeadlineFilter('ALL');
+    } else if (val === 'qa') {
+      setStatus('DONE');
+      setPriority('ALL');
+      setDeadlineFilter('ALL');
+    } else if (val === 'overdue') {
+      setStatus('ALL');
+      setPriority('ALL');
+      setDeadlineFilter('overdue');
+    } else if (val === 'critical') {
+      setStatus('ALL');
+      setPriority('CRITICAL');
+      setDeadlineFilter('ALL');
+    }
+  };
+
+  const handleClearFilters = () => {
+    setSearch('');
+    setSavedView('all');
+    setSort('newest');
+    setStatus('ALL');
+    setPriority('ALL');
+    setTicketType('ALL');
+    setAssignee('ALL');
+    setReporter('ALL');
+    setModuleName('ALL');
+    setDeadlineFilter('ALL');
+    setCreatedDate('ALL');
+    setPage(1);
+  };
+
+  const startIdx = total === 0 ? 0 : (page - 1) * 10 + 1;
+  const endIdx = Math.min(total, page * 10);
+
+  const isLoadingView = loading;
+  const isEmptyView = !isLoadingView && tickets.length === 0;
+
+  return (
+    <AppShell breadcrumb="All Tickets">
+      <div className="tolii-page-header">
+        <div>
+          <h1 className="tolii-page-title">All Tickets</h1>
+          <p className="tolii-page-subtitle">
+            Browse and manage all development and QA tickets.
+          </p>
+        </div>
+        <div className="tolii-page-actions">
+          <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
+            + Create Ticket
+          </Button>
+        </div>
+      </div>
+
+      {/* Filters Card */}
+      <Card padding="sm" className="tolii-tickets-filters">
+        <div className="tolii-tickets-filters__top">
+          <div className="tolii-tickets-filters__search">
+            <Input
+              icon={<SearchIcon size={14} />}
+              placeholder="Search by ticket ID or keyword"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          <Select
+            compact
+            value={savedView}
+            onChange={(e) => handleSavedView(e.target.value)}
+            options={[
+              { value: 'all', label: 'Saved views' },
+              { value: 'qa', label: 'Ready for QA' },
+              { value: 'overdue', label: 'Overdue tickets' },
+              { value: 'critical', label: 'Critical priority' },
+            ]}
+          />
+          <Select
+            compact
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'newest', label: 'Sort: Newest' },
+              { value: 'oldest', label: 'Sort: Oldest' },
+              { value: 'deadline', label: 'Sort: Deadline' },
+              { value: 'priority', label: 'Sort: Priority' },
+            ]}
+          />
+        </div>
+
+        <div className="tolii-tickets-filters__row2">
+          <Select
+            compact
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'Status' },
+              'TODO',
+              'IN PROGRESS',
+              'DONE',
+              'VERIFIED',
+            ]}
+          />
+          <Select
+            compact
+            value={priority}
+            onChange={(e) => {
+              setPriority(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'Priority' },
+              { value: 'LOW', label: 'Low' },
+              { value: 'MEDIUM', label: 'Medium' },
+              { value: 'HIGH', label: 'High' },
+              { value: 'CRITICAL', label: 'Critical' },
+            ]}
+          />
+          <Select
+            compact
+            value={ticketType}
+            onChange={(e) => {
+              setTicketType(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'Ticket type' },
+              'Bug',
+              'Feature',
+              'Suggestion',
+              'Task',
+              'QA',
+            ]}
+          />
+          <Select
+            compact
+            value={assignee}
+            onChange={(e) => {
+              setAssignee(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'Assignee' },
+              ...users.map((u) => ({ value: u._id, label: u.name })),
+            ]}
+          />
+          <Select
+            compact
+            value={reporter}
+            onChange={(e) => {
+              setReporter(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'Reporter' },
+              ...users.map((u) => ({ value: u._id, label: u.name })),
+            ]}
+          />
+          <Select
+            compact
+            value={moduleName}
+            onChange={(e) => {
+              setModuleName(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'Module' },
+              'Authentication',
+              'Booking',
+              'Payments',
+              'Activities',
+              'Community',
+              'Cafe',
+              'Profile',
+              'Notifications',
+            ]}
+          />
+          <Select
+            compact
+            value={deadlineFilter}
+            onChange={(e) => {
+              setDeadlineFilter(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'Deadline' },
+              { value: 'overdue', label: 'Overdue' },
+              { value: 'upcoming', label: 'Upcoming' },
+            ]}
+          />
+          <Select
+            compact
+            value={createdDate}
+            onChange={(e) => {
+              setCreatedDate(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'Created date' },
+              { value: 'today', label: 'Today' },
+              { value: 'week', label: 'Past 7 days' },
+            ]}
+          />
+          <Button variant="secondary" size="sm" onClick={handleClearFilters}>
+            Clear filters
+          </Button>
+        </div>
+      </Card>
+
+      {error && <div className="tolii-error-banner">{error}</div>}
+
+      {/* Table Card */}
+      <Card padding="none" className="tolii-tickets-table-card">
+        <div className="tolii-table-scroll">
+          <table className="tolii-tickets-table">
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Title</th>
+                <th>Type</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Assignee</th>
+                <th>Reporter</th>
+                <th>Deadline</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoadingView ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx} className="tolii-skeleton-row">
+                    <td colSpan={9}>
+                      <div className="tolii-skeleton-bar" />
+                    </td>
+                  </tr>
+                ))
+              ) : isEmptyView ? (
+                <tr>
+                  <td colSpan={9}>
+                    <div className="tolii-table-empty">
+                      <div className="tolii-table-empty__title">No matching tickets</div>
+                      <div className="tolii-table-empty__sub">
+                        Adjust your search or clear active filters to view workspace tickets.
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                tickets.map((t) => {
+                  const primaryAssignee = t.assignees?.[0];
+                  const overdue = isTicketOverdue(t);
+                  return (
+                    <tr key={t._id} onClick={() => navigate(`/tickets/${t.ticketId}`)}>
+                      <td>
+                        <span className="tolii-ticket-id">{t.ticketId}</span>
+                      </td>
+                      <td className="tolii-tickets-table__title">{t.title}</td>
+                      <td className="tolii-tickets-table__muted">{t.type}</td>
+                      <td>
+                        <PriorityBadge priority={t.priority} />
+                      </td>
+                      <td>
+                        <StatusBadge status={t.status} />
+                      </td>
+                      <td>
+                        {primaryAssignee ? (
+                          <div className="tolii-table-user">
+                            <Avatar
+                              initial={primaryAssignee.avatarInitial}
+                              tone={primaryAssignee.avatarTone}
+                              size="sm"
+                            />
+                            <span>{primaryAssignee.name}</span>
+                          </div>
+                        ) : (
+                          <span className="tolii-tickets-table__muted">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {t.reporter ? (
+                          <div className="tolii-table-user">
+                            <Avatar
+                              initial={t.reporter.avatarInitial}
+                              tone={t.reporter.avatarTone}
+                              size="sm"
+                            />
+                            <span>{t.reporter.name}</span>
+                          </div>
+                        ) : (
+                          <span className="tolii-tickets-table__muted">—</span>
+                        )}
+                      </td>
+                      <td className={overdue ? 'tolii-tickets-table__overdue' : 'tolii-tickets-table__muted'}>
+                        {formatShortDate(t.deadline)}
+                      </td>
+                      <td className="tolii-tickets-table__muted">
+                        {formatShortDate(t.updatedAt)}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="tolii-tickets-footer">
+          <div className="tolii-tickets-footer__count">
+            Showing {startIdx}–{endIdx} of {total} tickets
+          </div>
+
+          <div className="tolii-tickets-footer__right">
+            <div className="tolii-pagination">
+              <button
+                type="button"
+                className="tolii-page-btn"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                aria-label="Previous page"
+              >
+                ‹
+              </button>
+              {Array.from({ length: totalPages }).map((_, idx) => {
+                const pageNum = idx + 1;
+                return (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    className={`tolii-page-btn ${
+                      page === pageNum ? 'tolii-page-btn--active' : ''
+                    }`}
+                    onClick={() => setPage(pageNum)}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className="tolii-page-btn"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                aria-label="Next page"
+              >
+                ›
+              </button>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <TicketDetailModal
+        ticket={selectedTicket}
+        open={Boolean(selectedTicket)}
+        onClose={() => setSelectedTicket(null)}
+        onUpdated={(updated) => {
+          setSelectedTicket(updated);
+          fetchTickets();
+        }}
+      />
+    </AppShell>
+  );
+}

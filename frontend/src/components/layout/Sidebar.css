@@ -1,0 +1,181 @@
+.tolii-sidebar {
+  width: var(--sidebar-width);
+  min-width: var(--sidebar-width);
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  background-color: var(--tolii-white);
+  border-right: 1px solid var(--tolii-line);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  z-index: 40;
+}
+
+.tolii-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px 20px;
+}
+
+.tolii-brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background-color: var(--tolii-blue);
+  color: var(--tolii-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.tolii-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.tolii-brand-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  letter-spacing: -0.01em;
+}
+
+.tolii-brand-sub {
+  font-size: 11px;
+  color: var(--tolii-muted);
+}
+
+.tolii-sidebar__nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+}
+
+.tolii-nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tolii-nav-section__label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--tolii-muted);
+  padding: 0 10px 6px;
+}
+
+.tolii-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tolii-muted);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.tolii-nav-item:hover {
+  background-color: var(--tolii-light);
+  color: var(--tolii-ink);
+}
+
+.tolii-nav-item--active {
+  background-color: var(--tolii-soft);
+  color: var(--tolii-blue);
+  font-weight: 600;
+}
+
+.tolii-nav-item--active:hover {
+  background-color: var(--tolii-soft);
+  color: var(--tolii-blue);
+}
+
+.tolii-sidebar__footer {
+  padding-top: 14px;
+  border-top: 1px solid var(--tolii-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tolii-sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px;
+}
+
+.tolii-sidebar-user__meta {
+  min-width: 0;
+}
+
+.tolii-sidebar-user__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tolii-ink);
+  line-height: 1.25;
+}
+
+.tolii-sidebar-user__role {
+  font-size: 11px;
+  color: var(--tolii-muted);
+  line-height: 1.25;
+}
+
+.tolii-logout-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--tolii-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.tolii-logout-btn:hover {
+  background-color: var(--tolii-light);
+  color: var(--tolii-ink);
+}
+
+.tolii-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .tolii-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+
+  .tolii-sidebar--open {
+    transform: translateX(0);
+  }
+
+  .tolii-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: rgba(24, 34, 48, 0.35);
+    z-index: 35;
+  }
+}

@@ -1,0 +1,42 @@
+.tolii-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  font-weight: 700;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.tolii-avatar--sm {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+
+.tolii-avatar--md {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+.tolii-avatar--lg {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+
+.tolii-avatar--blue {
+  background-color: var(--tolii-avatar-blue-bg);
+  color: var(--tolii-avatar-blue-text);
+}
+
+.tolii-avatar--purple {
+  background-color: var(--tolii-avatar-purple-bg);
+  color: var(--tolii-avatar-purple-text);
+}
+
+.tolii-avatar--green {
+  background-color: var(--tolii-avatar-green-bg);
+  color: var(--tolii-avatar-green-text);
+}
