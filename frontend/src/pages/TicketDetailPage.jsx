@@ -213,12 +213,21 @@ export function TicketDetailPage() {
   const [selectedAssigneeIds, setSelectedAssigneeIds] = useState([]);
 
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [editForm, setEditForm] = useState({
     title: '',
     description: '',
     type: 'Bug',
     priority: 'HIGH',
     module: 'Booking',
+    deadline: '',
+    expectedBehaviour: '',
+    actualBehaviour: '',
+    stepsToReproduce: '',
+    device: '',
+    operatingSystem: '',
+    appVersion: '',
   });
 
   const loadTicket = useCallback(async () => {
@@ -239,6 +248,13 @@ export function TicketDetailPage() {
         type: t.type,
         priority: t.priority,
         module: t.module,
+        deadline: t.deadline ? new Date(t.deadline).toISOString().slice(0, 10) : '',
+        expectedBehaviour: t.expectedBehaviour || '',
+        actualBehaviour: t.actualBehaviour || '',
+        stepsToReproduce: t.stepsToReproduce || '',
+        device: t.device || '',
+        operatingSystem: t.operatingSystem || '',
+        appVersion: t.appVersion || '',
       });
     } catch (err) {
       setError(err.message || 'Unable to load ticket details.');
@@ -421,11 +437,27 @@ export function TicketDetailPage() {
     e.preventDefault();
     if (!ticket) return;
     try {
-      const res = await api.updateTicket(ticket._id, editForm);
+      const res = await api.updateTicket(ticket._id, {
+        ...editForm,
+        deadline: editForm.deadline || null,
+      });
       setTicket(res.ticket);
       setEditModalOpen(false);
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleDeleteTicket = async () => {
+    if (!ticket) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await api.deleteTicket(ticket._id);
+      navigate('/tickets');
+    } catch (err) {
+      setError(err.message || 'Unable to delete ticket.');
+      setDeleting(false);
     }
   };
 
@@ -475,6 +507,14 @@ export function TicketDetailPage() {
                 onClick={() => setEditModalOpen(true)}
               >
                 Edit Ticket
+              </Button>
+              <Button
+                variant="secondary"
+                danger
+                size="md"
+                onClick={() => setDeleteConfirmOpen(true)}
+              >
+                Delete
               </Button>
             </div>
           </div>
@@ -634,6 +674,48 @@ export function TicketDetailPage() {
                           <span>· {c.displayTime || formatDateTime(c.createdAt)}</span>
                         </div>
                         <p className="tolii-comment-text">{c.text}</p>
+                        {Array.isArray(c.attachments) && c.attachments.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '6px' }}>
+                            {c.attachments.map((att, attIdx) => {
+                              const hasRealUrl = Boolean(att.url && att.url !== '#');
+                              return (
+                                <div
+                                  key={att._id || attIdx}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    padding: '4px 8px',
+                                    borderRadius: '6px',
+                                    border: '1px solid var(--tolii-line)',
+                                    background: 'var(--tolii-bg)',
+                                    fontSize: '11.5px',
+                                  }}
+                                >
+                                  <span>{att.originalName}</span>
+                                  {hasRealUrl && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="tolii-att-action-btn"
+                                        onClick={() => setPreviewAttachment(att)}
+                                      >
+                                        Preview
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="tolii-att-action-btn"
+                                        onClick={() => handleDownloadAttachment(att)}
+                                      >
+                                        Download
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                         <button
                           type="button"
                           className="tolii-comment-reply-btn"
@@ -722,6 +804,17 @@ export function TicketDetailPage() {
                       onClick={() => setCompleteConfirmOpen(true)}
                     >
                       Submit / Complete Ticket
+                    </Button>
+                  )}
+                  {ticket.status === 'DRAFT' && (
+                    <Button
+                      variant="secondary"
+                      fullWidth
+                      align="left"
+                      loading={statusBusy}
+                      onClick={() => handleStatusAction('TODO')}
+                    >
+                      Publish Draft to TODO
                     </Button>
                   )}
                   {(ticket.status === 'TODO' || ticket.status === 'DRAFT') && (
@@ -988,6 +1081,7 @@ export function TicketDetailPage() {
             open={editModalOpen}
             onClose={() => setEditModalOpen(false)}
             title={`Edit ${ticket.ticketId}`}
+            width={620}
           >
             <form onSubmit={handleSaveEdit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <Input
@@ -1003,7 +1097,7 @@ export function TicketDetailPage() {
                 value={editForm.description}
                 onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
               />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '10px' }}>
                 <Select
                   label="Type"
                   value={editForm.type}
@@ -1022,6 +1116,49 @@ export function TicketDetailPage() {
                   onChange={(e) => setEditForm((f) => ({ ...f, module: e.target.value }))}
                   options={['Booking', 'Authentication', 'Payments', 'Activities', 'Community', 'Cafe', 'Profile', 'Notifications']}
                 />
+                <Input
+                  label="Deadline"
+                  type="date"
+                  value={editForm.deadline}
+                  onChange={(e) => setEditForm((f) => ({ ...f, deadline: e.target.value }))}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <Textarea
+                  label="Expected behaviour"
+                  rows={2}
+                  value={editForm.expectedBehaviour}
+                  onChange={(e) => setEditForm((f) => ({ ...f, expectedBehaviour: e.target.value }))}
+                />
+                <Textarea
+                  label="Actual behaviour"
+                  rows={2}
+                  value={editForm.actualBehaviour}
+                  onChange={(e) => setEditForm((f) => ({ ...f, actualBehaviour: e.target.value }))}
+                />
+              </div>
+              <Textarea
+                label="Steps to reproduce"
+                rows={2}
+                value={editForm.stepsToReproduce}
+                onChange={(e) => setEditForm((f) => ({ ...f, stepsToReproduce: e.target.value }))}
+              />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+                <Input
+                  label="Device"
+                  value={editForm.device}
+                  onChange={(e) => setEditForm((f) => ({ ...f, device: e.target.value }))}
+                />
+                <Input
+                  label="Operating system"
+                  value={editForm.operatingSystem}
+                  onChange={(e) => setEditForm((f) => ({ ...f, operatingSystem: e.target.value }))}
+                />
+                <Input
+                  label="App version"
+                  value={editForm.appVersion}
+                  onChange={(e) => setEditForm((f) => ({ ...f, appVersion: e.target.value }))}
+                />
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
                 <Button variant="secondary" onClick={() => setEditModalOpen(false)}>
@@ -1032,6 +1169,41 @@ export function TicketDetailPage() {
                 </Button>
               </div>
             </form>
+          </Modal>
+
+          {/* Delete Ticket Confirm Modal */}
+          <Modal
+            open={deleteConfirmOpen}
+            onClose={() => !deleting && setDeleteConfirmOpen(false)}
+            title="Delete Ticket"
+            subtitle={ticket.ticketId}
+            width={420}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <p style={{ fontSize: '13.5px', lineHeight: 1.55, color: 'var(--tolii-ink)' }}>
+                Are you sure you want to permanently delete <strong>{ticket.ticketId}</strong> ({ticket.title})?
+              </p>
+              <p style={{ fontSize: '12.5px', lineHeight: 1.5, color: 'var(--tolii-muted)' }}>
+                This removes all comments, activity history, and attached files for this ticket.
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+                <Button
+                  variant="secondary"
+                  disabled={deleting}
+                  onClick={() => setDeleteConfirmOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  danger
+                  loading={deleting}
+                  onClick={handleDeleteTicket}
+                >
+                  Delete Ticket
+                </Button>
+              </div>
+            </div>
           </Modal>
         </>
       )}

@@ -68,6 +68,12 @@ const getTeamOverview = async (_req, res, next) => {
   }
 };
 
+const getDisplayRole = (role) => {
+  if (role === 'Administrator') return 'Administrator';
+  if (role === 'Developer') return 'Team Member / Developer';
+  return 'Team Member / Tester';
+};
+
 const inviteMember = async (req, res, next) => {
   try {
     if (req.user.role !== 'Administrator') {
@@ -81,8 +87,12 @@ const inviteMember = async (req, res, next) => {
       return res.status(400).json({ message: 'Name and email are required.' });
     }
 
-    if (password !== undefined && password !== '' && String(password).length < 8) {
-      return res.status(400).json({ message: 'Password must be at least 8 characters.' });
+    if (!['Administrator', 'Developer', 'Tester'].includes(role)) {
+      return res.status(400).json({ message: 'Invalid role.' });
+    }
+
+    if (password !== undefined && password !== '' && String(password).length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters.' });
     }
 
     const normalizedEmail = email.toLowerCase().trim();
@@ -95,11 +105,11 @@ const inviteMember = async (req, res, next) => {
 
     const tones = ['blue', 'purple', 'green'];
     const tone = tones[Math.floor(Math.random() * tones.length)];
-    const displayRole = role === 'Administrator' ? 'Administrator' : 'Team Member / Tester';
-    const initialPassword =
-      password && String(password).trim()
-        ? String(password)
-        : crypto.randomBytes(12).toString('base64url');
+    const displayRole = getDisplayRole(role);
+    const hasCustomPassword = Boolean(password && String(password).trim());
+    const initialPassword = hasCustomPassword
+      ? String(password)
+      : crypto.randomBytes(9).toString('base64url');
     const passwordHash = await bcrypt.hash(initialPassword, 10);
 
     const user = await User.create({
@@ -113,7 +123,10 @@ const inviteMember = async (req, res, next) => {
       isActive: true,
     });
 
-    res.status(201).json({ user: serializeUser(user) });
+    res.status(201).json({
+      user: serializeUser(user),
+      ...(hasCustomPassword ? {} : { temporaryPassword: initialPassword }),
+    });
   } catch (err) {
     next(err);
   }
@@ -213,8 +226,7 @@ const updateMemberRole = async (req, res, next) => {
     if (!['Administrator', 'Tester', 'Developer'].includes(role)) {
       return res.status(400).json({ message: 'Invalid role.' });
     }
-    const displayRole =
-      role === 'Administrator' ? 'Administrator' : 'Team Member / Tester';
+    const displayRole = getDisplayRole(role);
 
     const user = await User.findByPk(memberId);
     if (!user) {

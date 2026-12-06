@@ -44,6 +44,15 @@ export function CreateTicketPage() {
       .getUsers()
       .then((res) => setUsers(res.users || []))
       .catch(() => {});
+    api
+      .getSettings()
+      .then((res) => {
+        const def = String(res.settings?.defaultPriority || '').toUpperCase();
+        if (['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(def)) {
+          setPriority(def);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -99,7 +108,7 @@ export function CreateTicketPage() {
       });
 
       await api.createTicket(formData);
-      navigate('/tickets');
+      navigate(isDraft ? '/tickets?view=drafts' : '/tickets');
     } catch (err) {
       setError(err.message || 'Could not save ticket.');
     } finally {

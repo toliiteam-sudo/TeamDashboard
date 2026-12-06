@@ -28,6 +28,8 @@ export function ReleasesPage() {
   const [selectedRelease, setSelectedRelease] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [availableTickets, setAvailableTickets] = useState([]);
+  const [selectedTicketIds, setSelectedTicketIds] = useState([]);
 
   const [form, setForm] = useState({
     name: '',
@@ -41,8 +43,12 @@ export function ReleasesPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await api.getReleases();
+      const [res, ticketsRes] = await Promise.all([
+        api.getReleases(),
+        api.getTickets({ limit: 50, sort: 'newest' }),
+      ]);
       setReleases(res.releases || []);
+      setAvailableTickets(ticketsRes.tickets || []);
     } catch (err) {
       setError(err.message || 'Unable to load releases.');
     } finally {
@@ -79,8 +85,10 @@ export function ReleasesPage() {
         apkUrl: form.apkUrl.trim() || '#',
         releaseNotes: form.releaseNotes.trim(),
         markAsCurrent: true,
+        linkedTickets: selectedTicketIds,
       });
       setForm({ name: '', version: '', buildNumber: '', apkUrl: '', releaseNotes: '' });
+      setSelectedTicketIds([]);
       setAddOpen(false);
       await loadReleases();
     } catch (err) {
@@ -323,6 +331,49 @@ export function ReleasesPage() {
             value={form.releaseNotes}
             onChange={(e) => setForm((f) => ({ ...f, releaseNotes: e.target.value }))}
           />
+          {availableTickets.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <label className="tolii-field__label">Link tickets included in this build (optional)</label>
+              <div
+                style={{
+                  maxHeight: '130px',
+                  overflowY: 'auto',
+                  border: '1px solid var(--tolii-line)',
+                  borderRadius: '8px',
+                  padding: '6px 8px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                }}
+              >
+                {availableTickets.map((t) => {
+                  const checked = selectedTicketIds.includes(t.ticketId);
+                  return (
+                    <label
+                      key={t._id}
+                      style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', cursor: 'pointer' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setSelectedTicketIds((prev) =>
+                            prev.includes(t.ticketId)
+                              ? prev.filter((id) => id !== t.ticketId)
+                              : [...prev, t.ticketId]
+                          )
+                        }
+                      />
+                      <span className="tolii-ticket-id">{t.ticketId}</span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {t.title}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
             <Button variant="secondary" onClick={() => setAddOpen(false)}>
               Cancel

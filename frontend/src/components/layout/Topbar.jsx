@@ -1,14 +1,31 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../ui/Avatar';
 import { BellIcon, MenuIcon, SearchIcon } from '../ui/Icons';
+import { api } from '../../services/api';
 import './Topbar.css';
 
 export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchValue, setSearchValue] = useState('');
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    api
+      .getNotifications()
+      .then((res) => {
+        if (active) setUnreadCount(res.unreadCount || 0);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user, location.pathname]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -54,10 +71,11 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
           type="button"
           className="tolii-topbar-bell"
           onClick={() => navigate('/notifications')}
-          aria-label="Notifications"
+          aria-label={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
+          title={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
         >
           <BellIcon size={15} />
-          <span className="tolii-topbar-bell__dot" />
+          {unreadCount > 0 && <span className="tolii-topbar-bell__dot" />}
         </button>
 
         <Avatar
