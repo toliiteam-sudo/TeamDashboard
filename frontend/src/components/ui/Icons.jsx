@@ -115,6 +115,17 @@ export function EyeIcon({ size = 15 }) {
   );
 }
 
+export function EyeOffIcon({ size = 15 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.2 2.2l11.6 11.6" />
+      <path d="M6.7 4a6.4 6.4 0 0 1 1.3-.2c3.9 0 6.2 4.2 6.2 4.2a11.3 11.3 0 0 1-2.3 2.7" />
+      <path d="M4.2 5.3C2.7 6.5 1.8 8 1.8 8s2.3 4.2 6.2 4.2c1 0 1.9-.3 2.7-.7" />
+      <path d="M6.8 6.8a1.8 1.8 0 0 0 2.4 2.4" />
+    </svg>
+  );
+}
+
 export function LockIcon({ size = 14 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">

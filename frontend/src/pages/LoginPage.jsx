@@ -5,7 +5,7 @@ import { api } from '../services/api';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { StatusBadge } from '../components/ui/Badge';
-import { EyeIcon, LockIcon } from '../components/ui/Icons';
+import { EyeIcon, EyeOffIcon, LockIcon } from '../components/ui/Icons';
 import './LoginPage.css';
 
 export function LoginPage() {
@@ -87,17 +87,19 @@ export function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
               error={error ? ' ' : ''}
+              rightAction={
+                <button
+                  type="button"
+                  className="tolii-input-icon-btn"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
+                </button>
+              }
               required
             />
-
-            <button
-              type="button"
-              className="tolii-login__link-row"
-              onClick={() => setShowPassword((prev) => !prev)}
-            >
-              <EyeIcon size={14} />
-              <span>{showPassword ? 'Hide password' : 'Show password'}</span>
-            </button>
 
             <button
               type="button"

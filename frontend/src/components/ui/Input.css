@@ -61,6 +61,8 @@
 }
 
 .tolii-input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   height: 100%;
   border: none;
@@ -73,6 +75,44 @@
 
 .tolii-input-wrap--has-icon .tolii-input {
   padding-left: 8px;
+}
+
+.tolii-input-wrap--has-right-action .tolii-input {
+  padding-right: 4px;
+}
+
+.tolii-input-wrap__right-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 5px;
+  flex-shrink: 0;
+}
+
+.tolii-input-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--tolii-muted);
+  cursor: pointer;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.tolii-input-icon-btn:hover {
+  color: var(--tolii-ink);
+  background-color: var(--tolii-light);
+}
+
+.tolii-input-icon-btn:focus-visible {
+  outline: 2px solid var(--tolii-blue);
+  outline-offset: 1px;
+  color: var(--tolii-blue);
 }
 
 .tolii-input::placeholder {
