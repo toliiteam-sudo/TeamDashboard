@@ -220,46 +220,30 @@ You can deploy the entire stack **100% free (no credit card required)**:
 
 ## AI-Assisted Feature Development & Production Release Workflow
 
-All future feature requests, bug fixes, and enhancements in this repository must follow this mandatory workflow:
+> **For Team Developers:**  
+> **Just describe your feature request in Antigravity. AI handles coding, local testing, Git, deployment and production verification.**
 
-### Mandatory Workflow Rules
-1. Understand the user's requirement before editing code.
-2. Inspect the existing implementation and identify the exact files that need modification.
-3. Never make unnecessary changes to unrelated files or existing functionality.
-4. Implement the feature locally first.
-5. Run the application locally and verify the actual UI and functionality.
-6. Test relevant existing features to prevent regressions.
-7. Run the production build and relevant tests.
-8. Fix all errors before proceeding.
-9. Show the user a summary of modified files and test results.
-10. Never push untested code directly to `main`.
-11. Commit completed feature changes to the `dev` branch.
-12. Push `dev` and create a Pull Request from `dev` to `main`.
-13. Merge into `main` only after the user approves.
-14. Verify the Vercel production deployment after merging.
-15. Check the live production feature after deployment.
-16. If deployment fails, investigate and report the exact cause.
+Workspace rules in [AGENTS.md](file:///d:/HVK%20STUDIOS/TeamDashboard/AGENTS.md) are loaded automatically in every Antigravity session so developers never need to run manual Git commands, branches, PRs, or deployments.
+
+### How the Workflow Runs Automatically
+1. **Describe the Task:** Open Antigravity and write a normal English prompt describing the feature or bug fix.
+2. **Automatic Local Development & Testing:** AI inspects the codebase, implements the change locally, runs the app locally, verifies the UI and functionality, runs regression checks, and runs production builds (`npm run build --prefix frontend` and backend checks).
+3. **Strict All-Pass Gate Before `main` Push:** AI **must not** push to `main` if any mandatory check fails, is blocked, or is unverified. Every check (implementation, local startup, feature behavior, regression tests, builds, diff review, and secret scan) must pass first.
+4. **Automatic Git Management:** Once all checks pass, AI stages only feature-related files (excluding `.env`, secrets, temporary files, and unrelated audit reports), commits with a clear message, safely syncs with `origin/main` without overwriting teammates' work or force-pushing, and pushes directly to `main`.
+5. **Automatic Post-Push Verification:** After pushing to `main`, AI verifies `origin/main`, Vercel production deployment (`https://team-dashboard-tolii.vercel.app`), Render backend health (`https://teamdashboard-ggh8.onrender.com/api/health`), and live feature behavior (reporting anything that could not be verified).
 
 ### Project-Specific Deployment Architecture
-- **Frontend:** React + Vite
-- **Frontend hosting:** Vercel
-- **Frontend root directory:** `frontend`
-- **Backend:** Node.js + Express
-- **Backend hosting:** Render
-- **Database:** TiDB Cloud (MySQL compatible)
-- **File storage:** Supabase Storage (private S3-compatible bucket)
-- **Development branch:** `dev`
-- **Production branch:** `main`
-- **Production frontend:** https://team-dashboard-tolii.vercel.app
-- **Production backend:** https://teamdashboard-ggh8.onrender.com
+- **GitHub Production Branch:** `main` *(do not use `dev` as the final deployment branch)*
+- **Frontend:** React + Vite (`frontend/`) on **Vercel** (`https://team-dashboard-tolii.vercel.app`, branch: `main`, Root Directory: `frontend`)
+- **Backend:** Node.js + Express (`backend/`) on **Render** (`https://teamdashboard-ggh8.onrender.com`, target branch: `main`)
+- **Database:** TiDB Cloud (MySQL compatible, `tolii_workspace`)
+- **File Storage:** Supabase Storage (private S3-compatible bucket `tolii-uploads`)
 
-### Important Safety Rules
-- Never expose API keys, passwords, JWT secrets, or environment variables.
-- Never modify production database data unnecessarily.
+### Database & Security Safety Rules
+- Never run destructive SQL automatically or reset production data.
 - Never use Sequelize `sync({ force: true })` or `sync({ alter: true })` in production.
-- Database schema changes must use versioned Sequelize migrations.
-- Do not assume Git push automatically runs database migrations.
-- Do not change production environment variables without approval.
-- Never commit unrelated files or audit reports unless requested.
-- Never force push.
-- Never merge into `main` without user approval.
+- Database schema changes must use reviewed, versioned Sequelize migrations in `backend/src/migrations/`.
+- Do not assume a Git push automatically runs database migrations.
+- Never expose API keys, passwords, JWT secrets, or commit `.env` files.
+- Never change Render/Vercel hosting settings or production credentials without explicit authorization.
+- Never force push or overwrite another developer's changes.
