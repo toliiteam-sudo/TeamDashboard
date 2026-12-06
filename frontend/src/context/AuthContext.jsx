@@ -23,10 +23,12 @@ export function AuthProvider({ children }) {
         setUser(res.user);
         localStorage.setItem('tolii_user', JSON.stringify(res.user));
       })
-      .catch(() => {
-        localStorage.removeItem('tolii_token');
-        localStorage.removeItem('tolii_user');
-        setUser(null);
+      .catch((err) => {
+        if (err?.status === 401 || err?.status === 403) {
+          localStorage.removeItem('tolii_token');
+          localStorage.removeItem('tolii_user');
+          setUser(null);
+        }
       })
       .finally(() => setLoading(false));
   }, []);

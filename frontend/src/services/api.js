@@ -24,6 +24,80 @@ export const getTicketAttachmentUrl = (ticketId, attachment, { download = false 
 
 const getToken = () => localStorage.getItem('tolii_token');
 
+const TRANSIENT_STATUS_CODES = new Set([502, 503, 504]);
+const DEFAULT_TIMEOUT_MS = 20000;
+const RETRY_DELAYS_MS = [1200, 2500];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isNetworkFailure = (err) =>
+  err?.name === 'AbortError' || err?.name === 'TypeError' || err instanceof TypeError;
+
+function toUserFriendlyError(err, status) {
+  if (err?.name === 'AbortError') {
+    const timeoutErr = new Error(
+      'The server took too long to respond (it may be waking up). Please try again in a few seconds.'
+    );
+    timeoutErr.status = 504;
+    timeoutErr.isTransient = true;
+    return timeoutErr;
+  }
+
+  if (err?.name === 'TypeError' || err instanceof TypeError) {
+    const netErr = new Error(
+      'Unable to connect to the server. If the backend is waking up or your network dropped, please wait a few seconds and try again.'
+    );
+    netErr.status = 0;
+    netErr.isTransient = true;
+    return netErr;
+  }
+
+  if (TRANSIENT_STATUS_CODES.has(status)) {
+    const proxyErr = new Error(
+      `Server is temporarily waking up or unavailable (HTTP ${status}). Please try again in a few seconds.`
+    );
+    proxyErr.status = status;
+    proxyErr.isTransient = true;
+    return proxyErr;
+  }
+
+  return err;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
+  if (options.signal) {
+    return fetch(url, options);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchWithRetry(url, options = {}, { allowRetry = false, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  const maxAttempts = allowRetry ? 1 + RETRY_DELAYS_MS.length : 1;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const res = await fetchWithTimeout(url, options, timeoutMs);
+      if (TRANSIENT_STATUS_CODES.has(res.status) && attempt < maxAttempts - 1) {
+        await sleep(RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (isNetworkFailure(err) && attempt < maxAttempts - 1) {
+        await sleep(RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      throw toUserFriendlyError(err, 0);
+    }
+  }
+}
+
 export async function fetchAuthorizedBlob(url, options = {}) {
   const targetUrl = resolveAssetUrl(url);
   if (!targetUrl || targetUrl === '#') {
@@ -36,12 +110,17 @@ export async function fetchAuthorizedBlob(url, options = {}) {
     ...(options.headers || {}),
   };
 
-  const res = await fetch(targetUrl, {
-    ...options,
-    headers,
-  });
+  const method = (options.method || 'GET').toUpperCase();
+  const res = await fetchWithRetry(
+    targetUrl,
+    { ...options, headers },
+    { allowRetry: method === 'GET' || method === 'HEAD' }
+  );
 
   if (!res.ok) {
+    if (TRANSIENT_STATUS_CODES.has(res.status)) {
+      throw toUserFriendlyError(null, res.status);
+    }
     const data = await res.json().catch(() => ({}));
     const error = new Error(
       data.message ||
@@ -64,22 +143,32 @@ export async function fetchAuthorizedBlob(url, options = {}) {
 }
 
 async function request(path, options = {}) {
+  const { retry, timeoutMs, ...fetchOptions } = options;
   const token = getToken();
-  const isFormData = options.body instanceof FormData;
+  const isFormData = fetchOptions.body instanceof FormData;
+  const method = (fetchOptions.method || 'GET').toUpperCase();
+  const allowRetry = typeof retry === 'boolean' ? retry : method === 'GET' || method === 'HEAD';
 
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(options.headers || {}),
+    ...(fetchOptions.headers || {}),
   };
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  const res = await fetchWithRetry(
+    `${API_BASE}${path}`,
+    {
+      ...fetchOptions,
+      headers,
+    },
+    { allowRetry, timeoutMs }
+  );
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (TRANSIENT_STATUS_CODES.has(res.status) && !data.message) {
+      throw toUserFriendlyError(null, res.status);
+    }
     const error = new Error(data.message || `Request failed (${res.status})`);
     error.status = res.status;
     throw error;
@@ -88,10 +177,14 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  warmUp: () =>
+    fetchWithTimeout(`${API_BASE}/health`, { method: 'GET' }, 15000).catch(() => null),
   login: (credentials) =>
     request('/auth/login', {
       method: 'POST',
       body: JSON.stringify(credentials),
+      retry: true,
+      timeoutMs: 25000,
     }),
   getMe: () => request('/auth/me'),
   getDashboard: () => request('/dashboard'),
