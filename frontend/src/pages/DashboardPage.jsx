@@ -110,8 +110,13 @@ export function DashboardPage() {
         </div>
 
         <div className="tolii-page-actions">
-          <Button variant="secondary" size="md">
-            Nov 28 – Dec 4, 2026
+          <Button variant="secondary" size="md" onClick={loadDashboard} loading={loading}>
+            Today ·{' '}
+            {new Date().toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            })}
           </Button>
           <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
             + Create Ticket

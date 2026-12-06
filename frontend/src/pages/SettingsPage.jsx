@@ -82,6 +82,13 @@ export function SettingsPage() {
     loadSettingsData();
   }, [loadSettingsData]);
 
+  useEffect(() => {
+    if (!user) return;
+    setName(user.name || '');
+    setEmail(user.email || '');
+    setAvatarTone(user.avatarTone || 'green');
+  }, [user]);
+
   const scrollToSection = (key) => {
     setActiveSection(key);
     sectionRefs[key]?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -296,7 +303,9 @@ export function SettingsPage() {
                     <span className="tolii-perm-row__desc">
                       {m.role === 'Administrator'
                         ? 'Administrator · Admin access'
-                        : `${m.displayRole || 'Team Member / Tester'} · Authorized tester`}
+                        : m.role === 'Tester'
+                        ? `${m.displayRole || 'Team Member / Tester'} · Authorized tester`
+                        : `${m.displayRole || 'Team Member / Developer'} · Development access`}
                     </span>
                   </div>
                   <Button

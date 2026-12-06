@@ -168,4 +168,8 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  deleteTicket: (id) =>
+    request(`/tickets/${id}`, {
+      method: 'DELETE',
+    }),
 };

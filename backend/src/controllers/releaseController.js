@@ -4,8 +4,14 @@ const {
   ReleaseTicket,
   Ticket,
   User,
+  Activity,
 } = require('../models/sql');
 const { serializeRelease } = require('../utils/sqlSerializers');
+const {
+  formatTimeLabel,
+  getWorkspacePreferences,
+  notifyUsers,
+} = require('../utils/notificationHelper');
 
 const getReleases = async (_req, res, next) => {
   try {
@@ -140,6 +146,40 @@ const createRelease = async (req, res, next) => {
             );
           }
         }
+      }
+
+      const now = new Date();
+      await Activity.create(
+        {
+          actorId: req.user.id,
+          action: 'released',
+          ticketRefId: null,
+          ticketCode: `Build ${Number(buildNumber)}`,
+          description: `${req.user.name} published ${created.name} (Build ${Number(buildNumber)})`,
+          displayTime: formatTimeLabel(now),
+        },
+        { transaction: t }
+      );
+
+      const prefs = await getWorkspacePreferences(t);
+      if (prefs.prefRelease) {
+        const activeUsers = await User.findAll({
+          where: { isActive: true },
+          attributes: ['id'],
+          transaction: t,
+        });
+        await notifyUsers({
+          userIds: activeUsers.map((u) => u.id),
+          excludeUserId: req.user.id,
+          category: 'APK release',
+          title: `${req.user.name} published ${created.name}.`,
+          message: `Build ${Number(buildNumber)} (${platform}) is ready for testing.`,
+          subLabel: `Build ${Number(buildNumber)} · ${platform}`,
+          ticketCode: '',
+          actionUrl: `/releases/${created.id}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
       }
 
       return created.id;

@@ -9,12 +9,14 @@ import { Avatar } from '../components/ui/Avatar';
 import { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { WorkloadOverviewCard } from '../components/team/WorkloadOverviewCard';
+import { useAuth } from '../context/AuthContext';
 import { formatShortDate } from '../utils/formatters';
 import { api } from '../services/api';
 import './TeamPage.css';
 
 export function TeamPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const tableRef = useRef(null);
 
   const [members, setMembers] = useState([]);
@@ -32,6 +34,7 @@ export function TeamPage() {
     password: '',
   });
   const [inviting, setInviting] = useState(false);
+  const [inviteNotice, setInviteNotice] = useState('');
 
   const loadTeam = useCallback(async () => {
     setLoading(true);
@@ -68,8 +71,16 @@ export function TeamPage() {
     if (!inviteForm.name.trim() || !inviteForm.email.trim()) return;
     setInviting(true);
     setError('');
+    setInviteNotice('');
     try {
-      await api.inviteMember(inviteForm);
+      const res = await api.inviteMember(inviteForm);
+      if (res.temporaryPassword) {
+        setInviteNotice(
+          `Invited ${res.user.name} (${res.user.email}). Temporary password: ${res.temporaryPassword}`
+        );
+      } else {
+        setInviteNotice(`Invited ${res.user.name} (${res.user.email}) to the workspace.`);
+      }
       setInviteForm({ name: '', email: '', role: 'Tester', password: '' });
       setInviteOpen(false);
       await loadTeam();
@@ -89,13 +100,16 @@ export function TeamPage() {
             Manage team assignments and monitor individual workloads.
           </p>
         </div>
-        <div className="tolii-page-actions">
-          <Button variant="primary" size="md" onClick={() => setInviteOpen(true)}>
-            + Invite member
-          </Button>
-        </div>
+        {user?.role === 'Administrator' && (
+          <div className="tolii-page-actions">
+            <Button variant="primary" size="md" onClick={() => setInviteOpen(true)}>
+              + Invite member
+            </Button>
+          </div>
+        )}
       </div>
 
+      {inviteNotice && <div className="tolii-success-banner">{inviteNotice}</div>}
       {error && <div className="tolii-error-banner">{error}</div>}
 
       {loading && members.length === 0 ? (

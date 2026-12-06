@@ -111,13 +111,14 @@ export function ReleaseDetailPage() {
               <Button
                 variant="primary"
                 size="md"
+                disabled={!release.apkUrl || release.apkUrl === '#'}
                 onClick={() => {
                   if (release.apkUrl && release.apkUrl !== '#') {
                     window.open(release.apkUrl, '_blank', 'noopener,noreferrer');
                   }
                 }}
               >
-                Open APK ↗
+                {release.apkUrl && release.apkUrl !== '#' ? 'Open APK ↗' : 'No APK Link Provided'}
               </Button>
               {release.status === 'Current' && (
                 <Button variant="secondary" size="md" onClick={handleArchive}>

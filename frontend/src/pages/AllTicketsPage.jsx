@@ -27,9 +27,9 @@ export function AllTicketsPage() {
   const [selectedTicket, setSelectedTicket] = useState(null);
 
   const [search, setSearch] = useState(searchParams.get('search') || '');
-  const [savedView, setSavedView] = useState('all');
+  const [savedView, setSavedView] = useState(searchParams.get('view') || 'all');
   const [sort, setSort] = useState('newest');
-  const [status, setStatus] = useState('ALL');
+  const [status, setStatus] = useState(searchParams.get('view') === 'drafts' ? 'DRAFT' : 'ALL');
   const [priority, setPriority] = useState('ALL');
   const [ticketType, setTicketType] = useState('ALL');
   const [assignee, setAssignee] = useState('ALL');
@@ -41,6 +41,11 @@ export function AllTicketsPage() {
   useEffect(() => {
     const q = searchParams.get('search');
     if (q !== null) setSearch(q);
+    const v = searchParams.get('view');
+    if (v === 'drafts') {
+      setSavedView('drafts');
+      setStatus('DRAFT');
+    }
   }, [searchParams]);
 
   const fetchTickets = useCallback(async () => {
@@ -59,6 +64,7 @@ export function AllTicketsPage() {
           module: moduleName,
           deadline: deadlineFilter,
           createdDate,
+          includeDrafts: status === 'DRAFT' || savedView === 'drafts' ? 'true' : 'false',
           page,
           limit: 10,
         }),
@@ -109,6 +115,10 @@ export function AllTicketsPage() {
     } else if (val === 'critical') {
       setStatus('ALL');
       setPriority('CRITICAL');
+      setDeadlineFilter('ALL');
+    } else if (val === 'drafts') {
+      setStatus('DRAFT');
+      setPriority('ALL');
       setDeadlineFilter('ALL');
     }
   };
@@ -173,6 +183,7 @@ export function AllTicketsPage() {
               { value: 'qa', label: 'Ready for QA' },
               { value: 'overdue', label: 'Overdue tickets' },
               { value: 'critical', label: 'Critical priority' },
+              { value: 'drafts', label: 'Saved drafts' },
             ]}
           />
           <Select
@@ -205,6 +216,7 @@ export function AllTicketsPage() {
               'IN PROGRESS',
               'DONE',
               'VERIFIED',
+              'DRAFT',
             ]}
           />
           <Select

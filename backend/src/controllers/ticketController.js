@@ -13,11 +13,11 @@ const {
 } = require('../models/sql');
 const { serializeTicket } = require('../utils/sqlSerializers');
 const { persistUploadedFiles, deleteStoredFiles } = require('../services/objectStorage');
-
-const formatTimeLabel = (date) =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
-  ', ' +
-  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const {
+  formatTimeLabel,
+  getWorkspacePreferences,
+  notifyUsers,
+} = require('../utils/notificationHelper');
 
 const formatHistoryTime = (date) =>
   date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
@@ -396,21 +396,20 @@ const createTicket = async (req, res, next) => {
           { transaction: t }
         );
 
-        for (const uid of parsedAssignees) {
-          await Notification.create(
-            {
-              userId: uid,
-              category: 'Assignment',
-              title: `${req.user.name} assigned a ticket to you.`,
-              message: `${req.user.name} assigned a ticket to you.`,
-              subLabel: `${ticket.ticketId} · ${ticket.module}`,
-              ticketCode: ticket.ticketId,
-              actionUrl: `/tickets/${ticket.ticketId}`,
-              displayTime: formatTimeLabel(now),
-              read: false,
-            },
-            { transaction: t }
-          );
+        const prefs = await getWorkspacePreferences(t);
+        if (prefs.prefAssignment) {
+          await notifyUsers({
+            userIds: parsedAssignees,
+            excludeUserId: req.user.id,
+            category: 'Assignment',
+            title: `${req.user.name} assigned a ticket to you.`,
+            message: `${req.user.name} assigned a ticket to you.`,
+            subLabel: `${ticket.ticketId} · ${ticket.module}`,
+            ticketCode: ticket.ticketId,
+            actionUrl: `/tickets/${ticket.ticketId}`,
+            displayTime: formatTimeLabel(now),
+            transaction: t,
+          });
         }
       }
 
@@ -508,23 +507,57 @@ const updateTicketStatus = async (req, res, next) => {
           where: { role: 'Tester', isActive: true },
           transaction: t,
         });
-        for (const tester of testers) {
-          if (tester.id === req.user.id) continue;
-          await Notification.create(
-            {
-              userId: tester.id,
-              category: 'Status change',
-              title: `${req.user.name} completed ${ticket.ticketId} for QA verification.`,
-              message: `${req.user.name} marked ${ticket.ticketId} as DONE.`,
-              subLabel: `${ticket.ticketId} · ${ticket.module}`,
-              ticketCode: ticket.ticketId,
-              actionUrl: `/tickets/${ticket.ticketId}`,
-              displayTime: formatTimeLabel(now),
-              read: false,
-            },
-            { transaction: t }
-          );
-        }
+        await notifyUsers({
+          userIds: testers.map((tester) => tester.id),
+          excludeUserId: req.user.id,
+          category: 'Status change',
+          title: `${req.user.name} completed ${ticket.ticketId} for QA verification.`,
+          message: `${req.user.name} marked ${ticket.ticketId} as DONE.`,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
+      } else if (
+        (previousStatus === 'DONE' || previousStatus === 'VERIFIED') &&
+        status === 'IN PROGRESS'
+      ) {
+        const assigneeRows = await TicketAssignee.findAll({
+          where: { ticketId: ticket.id },
+          attributes: ['userId'],
+          transaction: t,
+        });
+        await notifyUsers({
+          userIds: [ticket.reporterId, ...assigneeRows.map((a) => a.userId)],
+          excludeUserId: req.user.id,
+          category: 'QA verification failed',
+          title: `${req.user.name} returned ${ticket.ticketId} to development.`,
+          message: `${req.user.name} moved ${ticket.ticketId} back to IN PROGRESS.`,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
+      } else if (status === 'VERIFIED') {
+        const assigneeRows = await TicketAssignee.findAll({
+          where: { ticketId: ticket.id },
+          attributes: ['userId'],
+          transaction: t,
+        });
+        await notifyUsers({
+          userIds: [ticket.reporterId, ...assigneeRows.map((a) => a.userId)],
+          excludeUserId: req.user.id,
+          category: 'Status change',
+          title: `${req.user.name} verified ${ticket.ticketId}.`,
+          message: `${req.user.name} marked ${ticket.ticketId} as VERIFIED.`,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
       }
 
       return ticket.id;
@@ -605,12 +638,38 @@ const updateTicket = async (req, res, next) => {
             raw.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
           ),
         ];
+        const previousAssignees = await TicketAssignee.findAll({
+          where: { ticketId: ticket.id },
+          attributes: ['userId'],
+          transaction: t,
+        });
+        const prevSet = new Set(previousAssignees.map((a) => Number(a.userId)));
+        const addedIds = assigneeIds.filter((id) => !prevSet.has(id));
+
         await TicketAssignee.destroy({ where: { ticketId: ticket.id }, transaction: t });
         for (let i = 0; i < assigneeIds.length; i += 1) {
           await TicketAssignee.create(
             { ticketId: ticket.id, userId: assigneeIds[i], position: i },
             { transaction: t }
           );
+        }
+
+        if (addedIds.length > 0 && !ticket.isDraft) {
+          const prefs = await getWorkspacePreferences(t);
+          if (prefs.prefAssignment) {
+            await notifyUsers({
+              userIds: addedIds,
+              excludeUserId: req.user.id,
+              category: 'Assignment',
+              title: `${req.user.name} assigned ${ticket.ticketId} to you.`,
+              message: `${req.user.name} assigned ${ticket.ticketId} to you.`,
+              subLabel: `${ticket.ticketId} · ${ticket.module}`,
+              ticketCode: ticket.ticketId,
+              actionUrl: `/tickets/${ticket.ticketId}`,
+              displayTime: formatTimeLabel(new Date()),
+              transaction: t,
+            });
+          }
         }
       }
 
@@ -682,6 +741,39 @@ const addComment = async (req, res, next) => {
         transaction: t,
       });
       await ticket.update({ replyCount: totalComments }, { transaction: t });
+
+      await Activity.create(
+        {
+          actorId: req.user.id,
+          action: 'commented',
+          ticketRefId: ticket.id,
+          ticketCode: ticket.ticketId,
+          description: `${req.user.name} commented on ${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+        },
+        { transaction: t }
+      );
+
+      const prefs = await getWorkspacePreferences(t);
+      if (prefs.prefComment) {
+        const assigneeRows = await TicketAssignee.findAll({
+          where: { ticketId: ticket.id },
+          attributes: ['userId'],
+          transaction: t,
+        });
+        await notifyUsers({
+          userIds: [ticket.reporterId, ...assigneeRows.map((a) => a.userId)],
+          excludeUserId: req.user.id,
+          category: 'Comment',
+          title: `${req.user.name} commented on ${ticket.ticketId}.`,
+          message: text.trim().slice(0, 160),
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
+      }
 
       return ticket.id;
     });
@@ -765,12 +857,16 @@ const addAttachments = async (req, res, next) => {
 
 const deleteTicket = async (req, res, next) => {
   try {
-    const ticket = await findTicketByParam(req.params.id, []);
+    const ticket = await findTicketByParam(req.params.id, [
+      { model: TicketAttachment, as: 'attachments' },
+    ]);
     if (!ticket) {
       return res.status(404).json({ message: 'Ticket not found.' });
     }
     const code = ticket.ticketId;
+    const storedFiles = (ticket.attachments || []).map((a) => ({ filename: a.filename }));
     await ticket.destroy();
+    await deleteStoredFiles(storedFiles).catch(() => {});
     res.json({ message: `${code} deleted.` });
   } catch (err) {
     next(err);
