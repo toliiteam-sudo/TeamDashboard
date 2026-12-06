@@ -6,6 +6,7 @@ export function Input({
   required = false,
   error = '',
   icon = null,
+  rightAction = null,
   readOnly = false,
   disabled = false,
   className = '',
@@ -14,6 +15,7 @@ export function Input({
   const wrapClasses = [
     'tolii-input-wrap',
     icon ? 'tolii-input-wrap--has-icon' : '',
+    rightAction ? 'tolii-input-wrap--has-right-action' : '',
     error ? 'tolii-input-wrap--error' : '',
     disabled ? 'tolii-input-wrap--disabled' : '',
     readOnly ? 'tolii-input-wrap--readonly' : '',
@@ -38,6 +40,7 @@ export function Input({
           readOnly={readOnly}
           {...props}
         />
+        {rightAction && <span className="tolii-input-wrap__right-action">{rightAction}</span>}
       </div>
       {error && <span className="tolii-field__error">{error}</span>}
     </div>

@@ -215,3 +215,51 @@ You can deploy the entire stack **100% free (no credit card required)**:
 5. Copy your live Vercel URL (`https://<your-project>.vercel.app`) back into Render's `CLIENT_URL` environment variable and trigger a quick Render redeploy so CORS allows your Vercel domain.
 
 > **Alternative (All-in-One on Render Free):** You can also deploy using the root [render.yaml](file:///d:/HVK%20STUDIOS/TeamDashboard/render.yaml) blueprint where Render serves both `frontend/dist` and `/api` from one URL (no Vercel needed).
+
+---
+
+## AI-Assisted Feature Development & Production Release Workflow
+
+All future feature requests, bug fixes, and enhancements in this repository must follow this mandatory workflow:
+
+### Mandatory Workflow Rules
+1. Understand the user's requirement before editing code.
+2. Inspect the existing implementation and identify the exact files that need modification.
+3. Never make unnecessary changes to unrelated files or existing functionality.
+4. Implement the feature locally first.
+5. Run the application locally and verify the actual UI and functionality.
+6. Test relevant existing features to prevent regressions.
+7. Run the production build and relevant tests.
+8. Fix all errors before proceeding.
+9. Show the user a summary of modified files and test results.
+10. Never push untested code directly to `main`.
+11. Commit completed feature changes to the `dev` branch.
+12. Push `dev` and create a Pull Request from `dev` to `main`.
+13. Merge into `main` only after the user approves.
+14. Verify the Vercel production deployment after merging.
+15. Check the live production feature after deployment.
+16. If deployment fails, investigate and report the exact cause.
+
+### Project-Specific Deployment Architecture
+- **Frontend:** React + Vite
+- **Frontend hosting:** Vercel
+- **Frontend root directory:** `frontend`
+- **Backend:** Node.js + Express
+- **Backend hosting:** Render
+- **Database:** TiDB Cloud (MySQL compatible)
+- **File storage:** Supabase Storage (private S3-compatible bucket)
+- **Development branch:** `dev`
+- **Production branch:** `main`
+- **Production frontend:** https://team-dashboard-tolii.vercel.app
+- **Production backend:** https://teamdashboard-ggh8.onrender.com
+
+### Important Safety Rules
+- Never expose API keys, passwords, JWT secrets, or environment variables.
+- Never modify production database data unnecessarily.
+- Never use Sequelize `sync({ force: true })` or `sync({ alter: true })` in production.
+- Database schema changes must use versioned Sequelize migrations.
+- Do not assume Git push automatically runs database migrations.
+- Do not change production environment variables without approval.
+- Never commit unrelated files or audit reports unless requested.
+- Never force push.
+- Never merge into `main` without user approval.
