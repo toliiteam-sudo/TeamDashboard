@@ -6,13 +6,31 @@ import { Select } from '../ui/Select';
 import { Button } from '../ui/Button';
 import { RichTextContent } from '../ui/RichTextEditor';
 import { formatShortDate } from '../../utils/formatters';
+import { useAuth } from '../../context/AuthContext';
+import { hasRole, isUserAssigned } from '../../utils/permissions';
 import { api } from '../../services/api';
 
 export function TicketDetailModal({ ticket, open, onClose, onUpdated }) {
+  const { user } = useAuth();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   if (!ticket) return null;
+
+  const isAssigned = isUserAssigned(ticket, user);
+  const isTester = hasRole(user, 'Tester');
+  const isReporter =
+    String(ticket.reporter?._id || ticket.reporter?.id || '') ===
+    String(user?._id || user?.id || '');
+  const canReturnToDev =
+    isAssigned || ((ticket.status === 'DONE' || ticket.status === 'VERIFIED') && isTester);
+
+  const statusOptions = [
+    { value: 'TODO', label: 'TODO', disabled: !(isAssigned || (ticket.status === 'DRAFT' && isReporter)) },
+    { value: 'IN PROGRESS', label: 'IN PROGRESS', disabled: !canReturnToDev },
+    { value: 'DONE', label: 'DONE', disabled: !isAssigned },
+    { value: 'VERIFIED', label: 'VERIFIED', disabled: !isTester },
+  ];
 
   const handleStatusChange = async (e) => {
     const nextStatus = e.target.value;
@@ -55,7 +73,7 @@ export function TicketDetailModal({ ticket, open, onClose, onUpdated }) {
           <RichTextContent content={ticket.description} />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', padding: '12px', background: 'var(--tolii-bg)', borderRadius: '8px', border: '1px solid var(--tolii-line)' }}>
+        <div className="tolii-modal-meta-grid">
           <div>
             <div style={{ fontSize: '11.5px', color: 'var(--tolii-muted)', marginBottom: '6px' }}>Assignee</div>
             {primaryAssignee ? (
@@ -85,7 +103,7 @@ export function TicketDetailModal({ ticket, open, onClose, onUpdated }) {
           value={ticket.status}
           disabled={saving}
           onChange={handleStatusChange}
-          options={['TODO', 'IN PROGRESS', 'DONE', 'VERIFIED']}
+          options={statusOptions}
         />
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

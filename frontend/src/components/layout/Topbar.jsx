@@ -14,16 +14,31 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) return undefined;
     let active = true;
-    api
-      .getNotifications()
-      .then((res) => {
-        if (active) setUnreadCount(res.unreadCount || 0);
-      })
-      .catch(() => {});
+    const fetchUnread = () => {
+      api
+        .getNotifications()
+        .then((res) => {
+          if (active) setUnreadCount(res.unreadCount || 0);
+        })
+        .catch(() => {});
+    };
+
+    fetchUnread();
+
+    const handleNotifUpdated = (e) => {
+      if (typeof e?.detail?.unreadCount === 'number') {
+        setUnreadCount(e.detail.unreadCount);
+      } else {
+        fetchUnread();
+      }
+    };
+
+    window.addEventListener('tolii:notifications-updated', handleNotifUpdated);
     return () => {
       active = false;
+      window.removeEventListener('tolii:notifications-updated', handleNotifUpdated);
     };
   }, [user, location.pathname]);
 

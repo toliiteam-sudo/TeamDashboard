@@ -134,7 +134,32 @@
 }
 
 @media (max-width: 640px) {
+  .tolii-topbar {
+    gap: 10px;
+  }
+
+  .tolii-topbar__left,
+  .tolii-breadcrumb {
+    min-width: 0;
+  }
+
+  .tolii-breadcrumb__current {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .tolii-topbar-search {
-    width: 150px;
+    width: auto;
+    flex: 1;
+    min-width: 88px;
+    max-width: 140px;
+  }
+}
+
+@media (max-width: 440px) {
+  .tolii-breadcrumb__root,
+  .tolii-breadcrumb__sep {
+    display: none;
   }
 }

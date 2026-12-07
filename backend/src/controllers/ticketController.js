@@ -21,10 +21,7 @@ const {
   notifyUsers,
 } = require('../utils/notificationHelper');
 
-const formatHistoryTime = (date) =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
-  ', ' +
-  date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+const formatHistoryTime = (date) => formatTimeLabel(date);
 
 const TICKET_INCLUDE_LIST = [
   { model: User, as: 'reporter' },
@@ -430,6 +427,46 @@ const createTicket = async (req, res, next) => {
   }
 };
 
+const assertStatusTransitionAllowed = async ({ ticket, nextStatus, reqUser, transaction }) => {
+  const previousStatus = ticket.status;
+  if (!nextStatus || nextStatus === previousStatus) return;
+
+  if (nextStatus === 'VERIFIED' && !hasRole(reqUser, 'Tester')) {
+    const err = new Error('Verification restricted. Only authorized testers can verify a ticket.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (nextStatus === 'DONE' || nextStatus === 'IN PROGRESS' || nextStatus === 'TODO') {
+    const assigneeRows = await TicketAssignee.findAll({
+      where: { ticketId: ticket.id },
+      attributes: ['userId'],
+      transaction,
+    });
+    const isAssigned = assigneeRows.some((a) => Number(a.userId) === Number(reqUser.id));
+    const isQaReturn =
+      nextStatus === 'IN PROGRESS' &&
+      (previousStatus === 'DONE' || previousStatus === 'VERIFIED') &&
+      hasRole(reqUser, 'Tester');
+    const isDraftPublishByReporter =
+      previousStatus === 'DRAFT' &&
+      nextStatus === 'TODO' &&
+      Number(ticket.reporterId) === Number(reqUser.id);
+
+    if (!isAssigned && !isQaReturn && !isDraftPublishByReporter) {
+      const err = new Error(
+        nextStatus === 'DONE'
+          ? 'Only assigned team members can complete this task.'
+          : nextStatus === 'TODO'
+          ? 'Only assigned team members can stop or move this task.'
+          : 'Only assigned team members can start this task.'
+      );
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+};
+
 const updateTicketStatus = async (req, res, next) => {
   try {
     const { status } = req.body;
@@ -464,6 +501,13 @@ const updateTicketStatus = async (req, res, next) => {
       if (previousStatus === status) {
         return ticket.id;
       }
+
+      await assertStatusTransitionAllowed({
+        ticket,
+        nextStatus: status,
+        reqUser: req.user,
+        transaction: t,
+      });
 
       await ticket.update({ status, isDraft: false }, { transaction: t });
 
@@ -603,6 +647,15 @@ const updateTicket = async (req, res, next) => {
         );
         err.statusCode = 400;
         throw err;
+      }
+
+      if (req.body.status !== undefined) {
+        await assertStatusTransitionAllowed({
+          ticket,
+          nextStatus: req.body.status,
+          reqUser: req.user,
+          transaction: t,
+        });
       }
 
       const updatable = [

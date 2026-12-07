@@ -1,3 +1,5 @@
+export const APP_TIMEZONE = 'Asia/Kolkata';
+
 export function formatShortDate(dateValue) {
   if (!dateValue) return '—';
   const d = new Date(dateValue);
@@ -7,6 +9,57 @@ export function formatShortDate(dateValue) {
     day: 'numeric',
     timeZone: 'UTC',
   });
+}
+
+export function formatFullDate(dateValue, { utcDateOnly = false } = {}) {
+  if (!dateValue) return '—';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: utcDateOnly ? 'UTC' : APP_TIMEZONE,
+  });
+}
+
+export function formatDateTime(dateValue) {
+  if (!dateValue) return '—';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '—';
+  return (
+    d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: APP_TIMEZONE,
+    }) +
+    ' · ' +
+    d.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: APP_TIMEZONE,
+    })
+  );
+}
+
+export function formatShortDateTime(dateValue) {
+  if (!dateValue) return '—';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '—';
+  return (
+    d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: APP_TIMEZONE,
+    }) +
+    ', ' +
+    d.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: APP_TIMEZONE,
+    })
+  );
 }
 
 export function isTicketOverdue(ticket) {

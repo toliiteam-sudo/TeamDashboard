@@ -152,3 +152,16 @@
     width: auto;
   }
 }
+
+@media (max-width: 640px) {
+  .tolii-form-cols-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .tolii-perm-row,
+  .tolii-pref-row,
+  .tolii-settings-avatar-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -10,7 +10,11 @@ import { QuickCreateModal } from '../components/tickets/QuickCreateModal';
 import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
 import { WorkloadOverviewCard } from '../components/team/WorkloadOverviewCard';
 import { CheckIcon, ClockIcon, CubeIcon, KanbanIcon, ListIcon } from '../components/ui/Icons';
-import { formatDeadlineRelative } from '../utils/formatters';
+import {
+  APP_TIMEZONE,
+  formatDeadlineRelative,
+  formatShortDateTime,
+} from '../utils/formatters';
 import { api } from '../services/api';
 import './DashboardPage.css';
 
@@ -116,6 +120,7 @@ export function DashboardPage() {
               month: 'short',
               day: 'numeric',
               year: 'numeric',
+              timeZone: APP_TIMEZONE,
             })}
           </Button>
           <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
@@ -249,7 +254,9 @@ export function DashboardPage() {
                       />
                       <div>
                         <div className="tolii-activity-item__text">{act.description}</div>
-                        <div className="tolii-activity-item__time">{act.displayTime}</div>
+                        <div className="tolii-activity-item__time">
+                          {act.createdAt ? formatShortDateTime(act.createdAt) : act.displayTime}
+                        </div>
                       </div>
                     </div>
                   ))

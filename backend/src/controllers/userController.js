@@ -135,13 +135,17 @@ const inviteMember = async (req, res, next) => {
 
 const getNotifications = async (req, res, next) => {
   try {
-    const notifications = await Notification.findAll({
-      where: { userId: req.user.id },
-      order: [['createdAt', 'DESC']],
-      limit: 50,
-    });
+    const [notifications, unreadCount] = await Promise.all([
+      Notification.findAll({
+        where: { userId: req.user.id },
+        order: [['createdAt', 'DESC']],
+        limit: 50,
+      }),
+      Notification.count({
+        where: { userId: req.user.id, read: false },
+      }),
+    ]);
     const serialized = notifications.map(serializeNotification);
-    const unreadCount = serialized.filter((n) => !n.read).length;
     res.json({ notifications: serialized, unreadCount });
   } catch (err) {
     next(err);

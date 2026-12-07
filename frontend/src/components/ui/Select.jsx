@@ -31,8 +31,9 @@ export function Select({
           {options.map((opt) => {
             const val = typeof opt === 'string' ? opt : opt.value;
             const lbl = typeof opt === 'string' ? opt : opt.label;
+            const optDisabled = typeof opt === 'object' ? Boolean(opt.disabled) : false;
             return (
-              <option key={val} value={val}>
+              <option key={val} value={val} disabled={optDisabled}>
                 {lbl}
               </option>
             );

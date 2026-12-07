@@ -70,6 +70,7 @@ function serializeTicket(t) {
       id: h.id,
       text: h.text,
       displayTime: h.displayTime,
+      createdAt: h.createdAt,
     }));
 
   return {

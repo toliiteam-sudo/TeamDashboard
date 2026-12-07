@@ -5,6 +5,7 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Tabs } from '../components/ui/Tabs';
 import { ClockIcon } from '../components/ui/Icons';
+import { formatShortDateTime } from '../utils/formatters';
 import { api } from '../services/api';
 import './NotificationsPage.css';
 
@@ -61,6 +62,7 @@ export function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
   const [activeTab, setActiveTab] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [markingAll, setMarkingAll] = useState(false);
   const [error, setError] = useState('');
 
   const loadNotifications = useCallback(async () => {
@@ -103,20 +105,37 @@ export function NotificationsPage() {
   const handleMarkRead = async (id) => {
     try {
       await api.markNotificationRead(id);
-      setNotifications((prev) =>
-        prev.map((n) => (n._id === id ? { ...n, read: true } : n))
-      );
+      setNotifications((prev) => {
+        const next = prev.map((n) => (n._id === id ? { ...n, read: true } : n));
+        const nextUnread = next.filter((n) => !n.read).length;
+        window.dispatchEvent(
+          new CustomEvent('tolii:notifications-updated', {
+            detail: { unreadCount: nextUnread },
+          })
+        );
+        return next;
+      });
     } catch (err) {
       setError(err.message);
     }
   };
 
   const handleMarkAllRead = async () => {
+    if (unreadCount === 0) return;
+    setMarkingAll(true);
+    setError('');
     try {
       await api.markAllNotificationsRead();
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      window.dispatchEvent(
+        new CustomEvent('tolii:notifications-updated', {
+          detail: { unreadCount: 0 },
+        })
+      );
     } catch (err) {
       setError(err.message);
+    } finally {
+      setMarkingAll(false);
     }
   };
 
@@ -140,7 +159,13 @@ export function NotificationsPage() {
           </p>
         </div>
         <div className="tolii-page-actions">
-          <Button variant="primary" size="md" onClick={handleMarkAllRead}>
+          <Button
+            variant="primary"
+            size="md"
+            loading={markingAll}
+            disabled={unreadCount === 0}
+            onClick={handleMarkAllRead}
+          >
             Mark all as read
           </Button>
         </div>
@@ -156,7 +181,22 @@ export function NotificationsPage() {
         {loading && notifications.length === 0 ? (
           <div className="tolii-state-message">Loading notifications...</div>
         ) : visibleNotifications.length === 0 ? (
-          <div className="tolii-state-message">No notifications in this view.</div>
+          <div className="tolii-notif-empty">
+            <div className="tolii-notif-empty__title">
+              {activeTab === 'unread'
+                ? "You're all caught up!"
+                : activeTab === 'read'
+                ? 'No read notifications yet'
+                : 'No notifications yet'}
+            </div>
+            <div className="tolii-notif-empty__sub">
+              {activeTab === 'unread'
+                ? 'No new notifications.'
+                : activeTab === 'read'
+                ? 'Notifications you mark as read will appear here.'
+                : 'Updates on assignments, QA handoffs, and builds will appear here.'}
+            </div>
+          </div>
         ) : (
           <div className="tolii-notif-list">
             {visibleNotifications.map((n) => {
@@ -181,7 +221,9 @@ export function NotificationsPage() {
                   </div>
 
                   <div className="tolii-notif-right">
-                    <span className="tolii-notif-time">{n.displayTime}</span>
+                    <span className="tolii-notif-time">
+                      {n.createdAt ? formatShortDateTime(n.createdAt) : n.displayTime}
+                    </span>
                     {!n.read ? (
                       <Button
                         variant="secondary"

@@ -12,7 +12,7 @@ import { QuickCreateModal } from '../components/tickets/QuickCreateModal';
 import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
 import { useAuth } from '../context/AuthContext';
 import { formatShortDate, isTicketOverdue } from '../utils/formatters';
-import { hasRole } from '../utils/permissions';
+import { hasRole, isUserAssigned } from '../utils/permissions';
 import { api } from '../services/api';
 import './KanbanBoardPage.css';
 
@@ -118,6 +118,27 @@ export function KanbanBoardPage() {
 
     if (targetStatus === 'VERIFIED' && !hasRole(user, 'Tester')) {
       setError('Verification restricted. Only authorized testers can verify a ticket.');
+      return;
+    }
+
+    const assigned = isUserAssigned(moving, user);
+    const isQaReturn =
+      targetStatus === 'IN PROGRESS' &&
+      (moving.status === 'DONE' || moving.status === 'VERIFIED') &&
+      hasRole(user, 'Tester');
+
+    if (targetStatus === 'DONE' && !assigned) {
+      setError('Only assigned team members can complete this task.');
+      return;
+    }
+
+    if (targetStatus === 'IN PROGRESS' && !assigned && !isQaReturn) {
+      setError('Only assigned team members can start this task.');
+      return;
+    }
+
+    if (targetStatus === 'TODO' && !assigned) {
+      setError('Only assigned team members can stop or move this task.');
       return;
     }
 
@@ -276,10 +297,14 @@ export function KanbanBoardPage() {
                   {colTickets.map((t) => {
                     const primaryAssignee = t.assignees?.[0];
                     const overdue = isTicketOverdue(t);
+                    const canMoveCard =
+                      isUserAssigned(t, user) ||
+                      ((t.status === 'DONE' || t.status === 'VERIFIED') &&
+                        hasRole(user, 'Tester'));
                     return (
                       <div
                         key={t._id}
-                        draggable
+                        draggable={canMoveCard}
                         onDragStart={() => setDraggedId(t._id)}
                         onDragEnd={() => {
                           setDraggedId(null);

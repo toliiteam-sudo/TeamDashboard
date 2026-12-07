@@ -11,6 +11,9 @@
 
 .tolii-modal {
   width: 100%;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
   background-color: var(--tolii-white);
   border: 1px solid var(--tolii-line);
   border-radius: var(--radius-xl);
@@ -55,4 +58,5 @@
 
 .tolii-modal__body {
   padding: 18px 20px 20px;
+  overflow-y: auto;
 }

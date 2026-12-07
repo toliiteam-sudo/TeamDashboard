@@ -1,9 +1,19 @@
 const { Notification, WorkspaceSettings } = require('../models/sql');
 
+const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Kolkata';
+
 const formatTimeLabel = (date = new Date()) =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
+  date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: APP_TIMEZONE,
+  }) +
   ', ' +
-  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: APP_TIMEZONE,
+  });
 
 async function getWorkspacePreferences(transaction = null) {
   const settings = await WorkspaceSettings.findOne({

@@ -11,8 +11,13 @@ import { isRichTextEmpty } from '../utils/richText';
 import { Select } from '../components/ui/Select';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
-import { formatFileSize } from '../utils/formatters';
-import { hasRole } from '../utils/permissions';
+import {
+  formatDateTime,
+  formatFileSize,
+  formatFullDate,
+  formatShortDateTime,
+} from '../utils/formatters';
+import { hasRole, isUserAssigned } from '../utils/permissions';
 import { api, fetchAuthorizedBlob, getTicketAttachmentUrl } from '../services/api';
 import './TicketDetailPage.css';
 
@@ -152,38 +157,6 @@ function AttachmentThumbnail({ ticketId, attachment, onPreview }) {
   );
 }
 
-function formatFullDate(dateValue) {
-  if (!dateValue) return '—';
-  const d = new Date(dateValue);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
-function formatDateTime(dateValue) {
-  if (!dateValue) return '—';
-  const d = new Date(dateValue);
-  if (Number.isNaN(d.getTime())) return '—';
-  return (
-    d.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }) +
-    ' · ' +
-    d.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: 'UTC',
-    })
-  );
-}
-
 export function TicketDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -271,6 +244,10 @@ export function TicketDetailPage() {
   }, [loadTicket]);
 
   const isAuthorizedTester = hasRole(user, 'Tester');
+  const isAssignedMember = isUserAssigned(ticket, user);
+  const canReturnToDev =
+    isAssignedMember ||
+    ((ticket?.status === 'DONE' || ticket?.status === 'VERIFIED') && isAuthorizedTester);
   const canSubmitComplete =
     ticket && ticket.status !== 'DONE' && ticket.status !== 'VERIFIED';
 
@@ -503,6 +480,12 @@ export function TicketDetailPage() {
                   variant="primary"
                   size="md"
                   loading={statusBusy}
+                  disabled={!isAssignedMember}
+                  title={
+                    !isAssignedMember
+                      ? 'Only assigned team members can complete this task.'
+                      : undefined
+                  }
                   onClick={() => setCompleteConfirmOpen(true)}
                 >
                   Submit / Complete Ticket
@@ -678,7 +661,7 @@ export function TicketDetailPage() {
                       <div className="tolii-comment-body">
                         <div className="tolii-comment-meta">
                           <strong>{c.author?.name || 'Team Member'}</strong>
-                          <span>· {c.displayTime || formatDateTime(c.createdAt)}</span>
+                          <span>· {c.createdAt ? formatShortDateTime(c.createdAt) : c.displayTime}</span>
                         </div>
                         <p className="tolii-comment-text">{c.text}</p>
                         {Array.isArray(c.attachments) && c.attachments.length > 0 && (
@@ -808,6 +791,8 @@ export function TicketDetailPage() {
                       fullWidth
                       align="left"
                       loading={statusBusy}
+                      disabled={!isAssignedMember}
+                      title={!isAssignedMember ? 'Only assigned team members can complete this task.' : undefined}
                       onClick={() => setCompleteConfirmOpen(true)}
                     >
                       Submit / Complete Ticket
@@ -819,6 +804,11 @@ export function TicketDetailPage() {
                       fullWidth
                       align="left"
                       loading={statusBusy}
+                      disabled={
+                        !isAssignedMember &&
+                        String(ticket.reporter?._id || ticket.reporter?.id || '') !==
+                          String(user?._id || user?.id || '')
+                      }
                       onClick={() => handleStatusAction('TODO')}
                     >
                       Publish Draft to TODO
@@ -830,6 +820,8 @@ export function TicketDetailPage() {
                       fullWidth
                       align="left"
                       loading={statusBusy}
+                      disabled={!isAssignedMember}
+                      title={!isAssignedMember ? 'Only assigned team members can start this task.' : undefined}
                       onClick={() => handleStatusAction('IN PROGRESS')}
                     >
                       Start Progress
@@ -851,6 +843,7 @@ export function TicketDetailPage() {
                       fullWidth
                       align="left"
                       loading={statusBusy}
+                      disabled={!canReturnToDev}
                       onClick={() => handleStatusAction('IN PROGRESS')}
                     >
                       Return to Development
@@ -880,7 +873,7 @@ export function TicketDetailPage() {
                   </div>
                   <div className="tolii-info-row">
                     <span>Deadline</span>
-                    <strong>{formatFullDate(ticket.deadline)}</strong>
+                    <strong>{formatFullDate(ticket.deadline, { utcDateOnly: true })}</strong>
                   </div>
                   <div className="tolii-info-row">
                     <span>Module</span>
@@ -918,7 +911,8 @@ export function TicketDetailPage() {
                     <li key={entry._id || idx} className="tolii-history-item">
                       <span className="tolii-history-dot" />
                       <span>
-                        {entry.text} · {entry.displayTime}
+                        {entry.text} ·{' '}
+                        {entry.createdAt ? formatShortDateTime(entry.createdAt) : entry.displayTime}
                       </span>
                     </li>
                   ))}
