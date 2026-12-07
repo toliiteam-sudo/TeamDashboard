@@ -6,6 +6,8 @@ import { Button } from '../components/ui/Button';
 import { Avatar } from '../components/ui/Avatar';
 import { StatusBadge, PriorityBadge } from '../components/ui/Badge';
 import { Input, Textarea } from '../components/ui/Input';
+import { RichTextEditor, RichTextContent } from '../components/ui/RichTextEditor';
+import { isRichTextEmpty } from '../utils/richText';
 import { Select } from '../components/ui/Select';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
@@ -436,6 +438,10 @@ export function TicketDetailPage() {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!ticket) return;
+    if (!editForm.title?.trim() || isRichTextEmpty(editForm.description)) {
+      setError('Ticket title and description are required.');
+      return;
+    }
     try {
       const res = await api.updateTicket(ticket._id, {
         ...editForm,
@@ -544,7 +550,7 @@ export function TicketDetailPage() {
                   </button>
                 </div>
 
-                <p className="tolii-detail-desc">{ticket.description}</p>
+                <RichTextContent content={ticket.description} className="tolii-detail-desc" />
 
                 {ticket.expectedBehaviour && (
                   <div className="tolii-detail-subblock">
@@ -1090,12 +1096,12 @@ export function TicketDetailPage() {
                 value={editForm.title}
                 onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
               />
-              <Textarea
+              <RichTextEditor
                 label="Description"
                 required
-                rows={3}
+                minHeight={130}
                 value={editForm.description}
-                onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+                onChange={(val) => setEditForm((f) => ({ ...f, description: val }))}
               />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '10px' }}>
                 <Select

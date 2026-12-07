@@ -1,0 +1,221 @@
+.tolii-rte {
+  width: 100%;
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tolii-rte:focus-within {
+  border-color: var(--tolii-blue);
+  box-shadow: var(--focus-ring);
+}
+
+.tolii-rte--error {
+  border-color: var(--tolii-red);
+}
+
+.tolii-rte--error:focus-within {
+  border-color: var(--tolii-red);
+  box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.12);
+}
+
+.tolii-rte__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 6px 8px;
+  background-color: var(--tolii-light);
+  border-bottom: 1px solid var(--tolii-line);
+}
+
+.tolii-rte__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--tolii-ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.tolii-rte__btn:hover {
+  background-color: var(--tolii-white);
+  border-color: var(--tolii-line);
+}
+
+.tolii-rte__btn--active {
+  background-color: var(--tolii-white);
+  border-color: var(--tolii-blue);
+  color: var(--tolii-blue);
+}
+
+.tolii-rte__sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background-color: var(--tolii-line);
+}
+
+.tolii-rte__editor {
+  position: relative;
+  width: 100%;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  outline: none;
+  cursor: text;
+  background-color: var(--tolii-white);
+}
+
+.tolii-rte__editor--empty::before {
+  content: attr(data-placeholder);
+  color: var(--tolii-muted);
+  pointer-events: none;
+  display: block;
+}
+
+/* Shared rich-text typography for both editor and detail views */
+.tolii-rich-content {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--tolii-ink);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.tolii-rich-content > :first-child {
+  margin-top: 0;
+}
+
+.tolii-rich-content > :last-child {
+  margin-bottom: 0;
+}
+
+.tolii-rich-content p {
+  margin: 0 0 0.7em;
+}
+
+.tolii-rich-content h1,
+.tolii-rich-content h2,
+.tolii-rich-content h3,
+.tolii-rich-content h4,
+.tolii-rich-content h5,
+.tolii-rich-content h6 {
+  margin: 0.9em 0 0.4em;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--tolii-ink);
+}
+
+.tolii-rich-content h1 {
+  font-size: 17px;
+}
+
+.tolii-rich-content h2 {
+  font-size: 15px;
+}
+
+.tolii-rich-content h3 {
+  font-size: 13.5px;
+}
+
+.tolii-rich-content h4,
+.tolii-rich-content h5,
+.tolii-rich-content h6 {
+  font-size: 13px;
+}
+
+.tolii-rich-content ul,
+.tolii-rich-content ol {
+  margin: 0.4em 0 0.75em;
+  padding-left: 1.5em;
+}
+
+.tolii-rich-content ul {
+  list-style-type: disc;
+}
+
+.tolii-rich-content ul ul {
+  list-style-type: circle;
+  margin: 0.25em 0;
+}
+
+.tolii-rich-content ul ul ul {
+  list-style-type: square;
+}
+
+.tolii-rich-content ol {
+  list-style-type: decimal;
+}
+
+.tolii-rich-content ol ol {
+  list-style-type: lower-alpha;
+  margin: 0.25em 0;
+}
+
+.tolii-rich-content li {
+  margin: 0.22em 0;
+}
+
+.tolii-rich-content strong,
+.tolii-rich-content b {
+  font-weight: 700;
+}
+
+.tolii-rich-content em,
+.tolii-rich-content i {
+  font-style: italic;
+}
+
+.tolii-rich-content u {
+  text-decoration: underline;
+}
+
+.tolii-rich-content blockquote {
+  margin: 0.6em 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--tolii-line);
+  color: var(--tolii-muted);
+}
+
+.tolii-rich-content code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: var(--tolii-light);
+}
+
+.tolii-rich-content pre {
+  margin: 0.6em 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--tolii-light);
+  overflow-x: auto;
+}
+
+.tolii-rich-content pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.tolii-rich-content a {
+  color: var(--tolii-blue);
+  text-decoration: underline;
+}
+
+.tolii-rich-content hr {
+  border: 0;
+  border-top: 1px solid var(--tolii-line);
+  margin: 0.8em 0;
+}

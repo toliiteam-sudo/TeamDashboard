@@ -12,6 +12,7 @@ const {
   Notification,
 } = require('../models/sql');
 const { serializeTicket } = require('../utils/sqlSerializers');
+const { sanitizeTicketHtml, hasVisibleText } = require('../utils/sanitizeHtml');
 const { persistUploadedFiles, deleteStoredFiles } = require('../services/objectStorage');
 const {
   formatTimeLabel,
@@ -265,7 +266,9 @@ const createTicket = async (req, res, next) => {
       attachmentsMeta = [],
     } = req.body;
 
-    if (!title || !title.trim() || !description || !description.trim()) {
+    const sanitizedDescription = sanitizeTicketHtml(description);
+
+    if (!title || !title.trim() || !hasVisibleText(sanitizedDescription)) {
       return res
         .status(400)
         .json({ message: 'Ticket title and detailed description are required.' });
@@ -328,7 +331,7 @@ const createTicket = async (req, res, next) => {
           ticketId: ticketCode,
           sequenceNumber: seq,
           title: title.trim(),
-          description: description.trim(),
+          description: sanitizedDescription,
           type,
           priority: String(priority).toUpperCase(),
           status: draftFlag ? 'DRAFT' : 'TODO',
@@ -621,6 +624,14 @@ const updateTicket = async (req, res, next) => {
         if (req.body[field] !== undefined) {
           if (field === 'deadline') {
             updates.deadline = req.body.deadline ? new Date(req.body.deadline) : null;
+          } else if (field === 'description') {
+            const sanitizedDescription = sanitizeTicketHtml(req.body.description);
+            if (!hasVisibleText(sanitizedDescription)) {
+              const err = new Error('Ticket description cannot be empty.');
+              err.statusCode = 400;
+              throw err;
+            }
+            updates.description = sanitizedDescription;
           } else {
             updates[field] = req.body[field];
           }

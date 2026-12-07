@@ -4,6 +4,7 @@ import { StatusBadge, PriorityBadge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
 import { Select } from '../ui/Select';
 import { Button } from '../ui/Button';
+import { RichTextContent } from '../ui/RichTextEditor';
 import { formatShortDate } from '../../utils/formatters';
 import { api } from '../../services/api';
 
@@ -51,9 +52,7 @@ export function TicketDetailModal({ ticket, open, onClose, onUpdated }) {
           <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--tolii-muted)', marginBottom: '4px' }}>
             Description
           </div>
-          <p style={{ fontSize: '13px', color: 'var(--tolii-ink)', lineHeight: 1.55 }}>
-            {ticket.description}
-          </p>
+          <RichTextContent content={ticket.description} />
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', padding: '12px', background: 'var(--tolii-bg)', borderRadius: '8px', border: '1px solid var(--tolii-line)' }}>

@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../ui/Modal';
-import { Input, Textarea } from '../ui/Input';
+import { Input } from '../ui/Input';
+import { RichTextEditor } from '../ui/RichTextEditor';
+import { isRichTextEmpty } from '../../utils/richText';
 import { Select } from '../ui/Select';
 import { Button } from '../ui/Button';
 import { api } from '../../services/api';
@@ -27,7 +29,7 @@ export function QuickCreateModal({ open, onClose, onCreated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !description.trim()) {
+    if (!title.trim() || isRichTextEmpty(description)) {
       setError('Please enter both a ticket title and description.');
       return;
     }
@@ -72,13 +74,13 @@ export function QuickCreateModal({ open, onClose, onCreated }) {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
-        <Textarea
+        <RichTextEditor
           label="Detailed description"
           required
-          rows={3}
+          minHeight={110}
           placeholder="Describe the issue or change, including context and impact."
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={setDescription}
         />
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
           <Select

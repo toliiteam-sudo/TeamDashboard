@@ -4,6 +4,8 @@ import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Input';
+import { RichTextEditor } from '../components/ui/RichTextEditor';
+import { isRichTextEmpty } from '../utils/richText';
 import { Select } from '../components/ui/Select';
 import { UploadArrowIcon } from '../components/ui/Icons';
 import { useAuth } from '../context/AuthContext';
@@ -79,7 +81,7 @@ export function CreateTicketPage() {
   };
 
   const submitTicket = async (isDraft = false) => {
-    if (!title.trim() || !description.trim()) {
+    if (!title.trim() || isRichTextEmpty(description)) {
       setError('Please complete the required Ticket title and Detailed description fields.');
       return;
     }
@@ -153,13 +155,13 @@ export function CreateTicketPage() {
               onChange={(e) => setTitle(e.target.value)}
             />
 
-            <Textarea
+            <RichTextEditor
               label="Detailed description"
               required
-              rows={3}
+              minHeight={130}
               placeholder="Describe the issue or change, including context and impact."
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={setDescription}
             />
 
             <div className="tolii-form-cols-3">
