@@ -12,6 +12,7 @@ import { QuickCreateModal } from '../components/tickets/QuickCreateModal';
 import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
 import { useAuth } from '../context/AuthContext';
 import { formatShortDate, isTicketOverdue } from '../utils/formatters';
+import { hasRole } from '../utils/permissions';
 import { api } from '../services/api';
 import './KanbanBoardPage.css';
 
@@ -115,7 +116,7 @@ export function KanbanBoardPage() {
     setDraggedId(null);
     if (!moving || moving.status === targetStatus) return;
 
-    if (targetStatus === 'VERIFIED' && user?.role !== 'Tester') {
+    if (targetStatus === 'VERIFIED' && !hasRole(user, 'Tester')) {
       setError('Verification restricted. Only authorized testers can verify a ticket.');
       return;
     }
@@ -338,7 +339,7 @@ export function KanbanBoardPage() {
                     </button>
                   )}
 
-                  {col.key === 'DONE' && user?.role !== 'Tester' && (
+                  {col.key === 'DONE' && !hasRole(user, 'Tester') && (
                     <div className="tolii-verification-restricted">
                       <div className="tolii-verification-restricted__title">
                         Verification restricted

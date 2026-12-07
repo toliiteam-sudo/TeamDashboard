@@ -7,6 +7,7 @@ import { Select } from '../components/ui/Select';
 import { Avatar } from '../components/ui/Avatar';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
+import { hasRole } from '../utils/permissions';
 import { api } from '../services/api';
 import './SettingsPage.css';
 
@@ -56,6 +57,7 @@ export function SettingsPage() {
 
   const [permModalUser, setPermModalUser] = useState(null);
   const [permRole, setPermRole] = useState('Tester');
+  const [permAdditionalRole, setPermAdditionalRole] = useState('');
 
   const loadSettingsData = useCallback(async () => {
     try {
@@ -107,7 +109,7 @@ export function SettingsPage() {
       const profileRes = await api.updateProfile({ name, email, avatarTone });
       updateCurrentUser(profileRes.user);
 
-      if (user?.role === 'Administrator') {
+      if (hasRole(user, 'Administrator')) {
         await api.updateSettings({
           workspaceName,
           defaultPriority,
@@ -144,7 +146,14 @@ export function SettingsPage() {
     e.preventDefault();
     if (!permModalUser) return;
     try {
-      await api.updateMemberRole(permModalUser._id, permRole);
+      const res = await api.updateMemberRole(
+        permModalUser._id,
+        permRole,
+        permAdditionalRole || null
+      );
+      if (res?.user && String(permModalUser._id) === String(user?._id)) {
+        updateCurrentUser(res.user);
+      }
       setPermModalUser(null);
       await loadSettingsData();
       setNotice(`Updated permissions for ${permModalUser.name}.`);
@@ -262,13 +271,13 @@ export function SettingsPage() {
                 label="Workspace name"
                 value={workspaceName}
                 onChange={(e) => setWorkspaceName(e.target.value)}
-                disabled={user?.role !== 'Administrator'}
+                disabled={!hasRole(user, 'Administrator')}
               />
               <Select
                 label="Default priority"
                 value={defaultPriority}
                 onChange={(e) => setDefaultPriority(e.target.value)}
-                disabled={user?.role !== 'Administrator'}
+                disabled={!hasRole(user, 'Administrator')}
                 options={['Low', 'Medium', 'High', 'Critical']}
               />
             </div>
@@ -277,7 +286,7 @@ export function SettingsPage() {
               label="Workspace information"
               value={workspaceInfo}
               onChange={(e) => setWorkspaceInfo(e.target.value)}
-              disabled={user?.role !== 'Administrator'}
+              disabled={!hasRole(user, 'Administrator')}
             />
           </Card>
 
@@ -306,15 +315,17 @@ export function SettingsPage() {
                         : m.role === 'Tester'
                         ? `${m.displayRole || 'Team Member / Tester'} · Authorized tester`
                         : `${m.displayRole || 'Team Member / Developer'} · Development access`}
+                      {m.additionalRole ? ` + ${m.additionalRole}` : ''}
                     </span>
                   </div>
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={user?.role !== 'Administrator'}
+                    disabled={!hasRole(user, 'Administrator')}
                     onClick={() => {
                       setPermModalUser(m);
                       setPermRole(m.role);
+                      setPermAdditionalRole(m.additionalRole || '');
                     }}
                   >
                     Edit permissions
@@ -427,11 +438,30 @@ export function SettingsPage() {
           <Select
             label="Workspace role"
             value={permRole}
-            onChange={(e) => setPermRole(e.target.value)}
+            onChange={(e) => {
+              const nextRole = e.target.value;
+              setPermRole(nextRole);
+              if (permAdditionalRole === nextRole) {
+                setPermAdditionalRole('');
+              }
+            }}
             options={[
               { value: 'Administrator', label: 'Administrator · Admin access' },
               { value: 'Tester', label: 'Team Member / Tester · Authorized tester' },
               { value: 'Developer', label: 'Team Member / Developer' },
+            ]}
+          />
+          <Select
+            label="Additional role (optional)"
+            value={permAdditionalRole}
+            onChange={(e) => setPermAdditionalRole(e.target.value)}
+            options={[
+              { value: '', label: 'None' },
+              ...[
+                { value: 'Administrator', label: 'Administrator · Admin access' },
+                { value: 'Tester', label: 'Team Member / Tester · Authorized tester' },
+                { value: 'Developer', label: 'Team Member / Developer' },
+              ].filter((opt) => opt.value !== permRole),
             ]}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>

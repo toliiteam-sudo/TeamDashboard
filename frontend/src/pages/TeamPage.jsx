@@ -11,6 +11,7 @@ import { Modal } from '../components/ui/Modal';
 import { WorkloadOverviewCard } from '../components/team/WorkloadOverviewCard';
 import { useAuth } from '../context/AuthContext';
 import { formatShortDate } from '../utils/formatters';
+import { hasRole } from '../utils/permissions';
 import { api } from '../services/api';
 import './TeamPage.css';
 
@@ -100,7 +101,7 @@ export function TeamPage() {
             Manage team assignments and monitor individual workloads.
           </p>
         </div>
-        {user?.role === 'Administrator' && (
+        {hasRole(user, 'Administrator') && (
           <div className="tolii-page-actions">
             <Button variant="primary" size="md" onClick={() => setInviteOpen(true)}>
               + Invite member

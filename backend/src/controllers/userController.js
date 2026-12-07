@@ -13,6 +13,7 @@ const {
   serializeNotification,
 } = require('../utils/sqlSerializers');
 const { buildMemberWorkload } = require('../utils/workloadStats');
+const { SUPPORTED_ROLES, hasRole } = require('../utils/rolePermissions');
 
 const getUsers = async (_req, res, next) => {
   try {
@@ -76,7 +77,7 @@ const getDisplayRole = (role) => {
 
 const inviteMember = async (req, res, next) => {
   try {
-    if (req.user.role !== 'Administrator') {
+    if (!hasRole(req.user, 'Administrator')) {
       return res.status(403).json({
         message: 'Only administrators can invite workspace members.',
       });
@@ -212,7 +213,7 @@ const updateMyProfile = async (req, res, next) => {
 
 const updateMemberRole = async (req, res, next) => {
   try {
-    if (req.user.role !== 'Administrator') {
+    if (!hasRole(req.user, 'Administrator')) {
       return res.status(403).json({
         message: 'Only administrators can update team permissions.',
       });
@@ -222,8 +223,8 @@ const updateMemberRole = async (req, res, next) => {
       return res.status(404).json({ message: 'Member not found.' });
     }
 
-    const { role } = req.body;
-    if (!['Administrator', 'Tester', 'Developer'].includes(role)) {
+    const { role, additionalRole } = req.body;
+    if (!SUPPORTED_ROLES.includes(role)) {
       return res.status(400).json({ message: 'Invalid role.' });
     }
     const displayRole = getDisplayRole(role);
@@ -233,7 +234,28 @@ const updateMemberRole = async (req, res, next) => {
       return res.status(404).json({ message: 'Member not found.' });
     }
 
-    await user.update({ role, displayRole });
+    let nextAdditionalRole = user.additionalRole || null;
+    if (additionalRole !== undefined) {
+      if (additionalRole === null || additionalRole === '') {
+        nextAdditionalRole = null;
+      } else if (!SUPPORTED_ROLES.includes(additionalRole)) {
+        return res.status(400).json({ message: 'Invalid additional role.' });
+      } else {
+        nextAdditionalRole = additionalRole;
+      }
+    }
+
+    if (nextAdditionalRole && nextAdditionalRole === role) {
+      return res.status(400).json({
+        message: 'Primary role and additional role cannot be the same.',
+      });
+    }
+
+    await user.update({
+      role,
+      additionalRole: nextAdditionalRole,
+      displayRole,
+    });
     res.json({ user: serializeUser(user) });
   } catch (err) {
     next(err);

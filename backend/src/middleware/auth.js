@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { User } = require('../models/sql');
 const { serializeUser } = require('../utils/sqlSerializers');
+const { hasRole } = require('../utils/rolePermissions');
 
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
@@ -39,7 +40,7 @@ const protect = async (req, res, next) => {
 };
 
 const authorizeRoles = (...roles) => (req, res, next) => {
-  if (!req.user || !roles.includes(req.user.role)) {
+  if (!req.user || !roles.some((r) => hasRole(req.user, r))) {
     return res.status(403).json({
       message: `Access restricted. Required role: ${roles.join(' or ')}.`,
     });

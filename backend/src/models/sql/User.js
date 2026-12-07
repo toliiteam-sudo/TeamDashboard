@@ -29,6 +29,12 @@ module.exports = (sequelize) => {
         allowNull: false,
         defaultValue: 'Developer',
       },
+      additionalRole: {
+        type: DataTypes.ENUM('Administrator', 'Developer', 'Tester'),
+        allowNull: true,
+        defaultValue: null,
+        field: 'additional_role',
+      },
       displayRole: {
         type: DataTypes.STRING(100),
         allowNull: false,

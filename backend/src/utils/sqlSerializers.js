@@ -1,3 +1,5 @@
+const { getEffectiveRoles } = require('./rolePermissions');
+
 function serializeUser(u) {
   if (!u) return null;
   return {
@@ -6,6 +8,8 @@ function serializeUser(u) {
     name: u.name,
     email: u.email,
     role: u.role,
+    additionalRole: u.additionalRole || null,
+    roles: getEffectiveRoles(u),
     displayRole: u.displayRole,
     avatarInitial: u.avatarInitial,
     avatarTone: u.avatarTone,

@@ -1,5 +1,6 @@
 const { WorkspaceSettings } = require('../models/sql');
 const { serializeSettings } = require('../utils/sqlSerializers');
+const { hasRole } = require('../utils/rolePermissions');
 
 const getSettings = async (_req, res, next) => {
   try {
@@ -15,7 +16,7 @@ const getSettings = async (_req, res, next) => {
 
 const updateSettings = async (req, res, next) => {
   try {
-    if (req.user.role !== 'Administrator') {
+    if (!hasRole(req.user, 'Administrator')) {
       return res.status(403).json({
         message: 'Only workspace administrators can update workspace settings.',
       });

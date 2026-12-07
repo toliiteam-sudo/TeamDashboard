@@ -12,6 +12,7 @@ import { Select } from '../components/ui/Select';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
 import { formatFileSize } from '../utils/formatters';
+import { hasRole } from '../utils/permissions';
 import { api, fetchAuthorizedBlob, getTicketAttachmentUrl } from '../services/api';
 import './TicketDetailPage.css';
 
@@ -269,7 +270,7 @@ export function TicketDetailPage() {
     loadTicket();
   }, [loadTicket]);
 
-  const isAuthorizedTester = user?.role === 'Tester';
+  const isAuthorizedTester = hasRole(user, 'Tester');
   const canSubmitComplete =
     ticket && ticket.status !== 'DONE' && ticket.status !== 'VERIFIED';
 

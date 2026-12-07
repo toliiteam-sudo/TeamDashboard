@@ -220,10 +220,10 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  updateMemberRole: (id, role) =>
+  updateMemberRole: (id, role, additionalRole = null) =>
     request(`/users/${id}/role`, {
       method: 'PATCH',
-      body: JSON.stringify({ role }),
+      body: JSON.stringify({ role, additionalRole }),
     }),
   getTickets: (params = {}) => {
     const qs = new URLSearchParams();

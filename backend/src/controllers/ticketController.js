@@ -12,6 +12,7 @@ const {
   Notification,
 } = require('../models/sql');
 const { serializeTicket } = require('../utils/sqlSerializers');
+const { hasRole } = require('../utils/rolePermissions');
 const { sanitizeTicketHtml, hasVisibleText } = require('../utils/sanitizeHtml');
 const { persistUploadedFiles, deleteStoredFiles } = require('../services/objectStorage');
 const {
@@ -437,7 +438,7 @@ const updateTicketStatus = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid workflow status.' });
     }
 
-    if (status === 'VERIFIED' && req.user.role !== 'Tester') {
+    if (status === 'VERIFIED' && !hasRole(req.user, 'Tester')) {
       return res.status(403).json({
         message: 'Verification restricted. Only authorized testers can verify a ticket.',
       });
@@ -506,10 +507,11 @@ const updateTicketStatus = async (req, res, next) => {
       );
 
       if (status === 'DONE') {
-        const testers = await User.findAll({
-          where: { role: 'Tester', isActive: true },
+        const activeUsers = await User.findAll({
+          where: { isActive: true },
           transaction: t,
         });
+        const testers = activeUsers.filter((u) => hasRole(u, 'Tester'));
         await notifyUsers({
           userIds: testers.map((tester) => tester.id),
           excludeUserId: req.user.id,
@@ -577,7 +579,7 @@ const updateTicketStatus = async (req, res, next) => {
 
 const updateTicket = async (req, res, next) => {
   try {
-    if (req.body.status === 'VERIFIED' && req.user.role !== 'Tester') {
+    if (req.body.status === 'VERIFIED' && !hasRole(req.user, 'Tester')) {
       return res.status(403).json({
         message: 'Verification restricted. Only authorized testers can verify a ticket.',
       });
