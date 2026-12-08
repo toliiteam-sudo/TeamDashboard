@@ -91,18 +91,20 @@ const TICKET_INCLUDE_DETAIL = [
   {
     model: TicketAssignee,
     as: 'assigneeLinks',
+    separate: true,
     include: [{ model: User, as: 'user' }],
   },
-  { model: TicketAttachment, as: 'attachments' },
+  { model: TicketAttachment, as: 'attachments', separate: true },
   {
     model: TicketComment,
     as: 'comments',
+    separate: true,
     include: [
       { model: User, as: 'author' },
       { model: TicketAttachment, as: 'attachments' },
     ],
   },
-  { model: TicketActivityHistory, as: 'activityHistory' },
+  { model: TicketActivityHistory, as: 'activityHistory', separate: true },
   {
     model: Ticket,
     as: 'parent',
@@ -111,6 +113,7 @@ const TICKET_INCLUDE_DETAIL = [
   {
     model: Ticket,
     as: 'children',
+    separate: true,
     attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
     include: [
       {
@@ -123,6 +126,7 @@ const TICKET_INCLUDE_DETAIL = [
   {
     model: TicketLink,
     as: 'outgoingLinks',
+    separate: true,
     include: [
       {
         model: Ticket,
@@ -134,6 +138,7 @@ const TICKET_INCLUDE_DETAIL = [
   {
     model: TicketLink,
     as: 'incomingLinks',
+    separate: true,
     include: [
       {
         model: Ticket,
