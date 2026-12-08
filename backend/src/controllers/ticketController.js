@@ -1306,13 +1306,13 @@ const addComment = async (req, res, next) => {
       );
 
       const prefs = await getWorkspacePreferences(t);
-      if (prefs.prefComment) {
-        const activeUsers = await User.findAll({
-          where: { isActive: true },
-          attributes: ['id', 'name'],
-          transaction: t,
-        });
-        const mentionedUserIds = extractMentionedUserIds(text.trim(), activeUsers);
+      const activeUsers = await User.findAll({
+        where: { isActive: true },
+        attributes: ['id', 'name'],
+        transaction: t,
+      });
+      const mentionedUserIds = extractMentionedUserIds(text.trim(), activeUsers);
+      if (prefs.prefComment || mentionedUserIds.length > 0) {
         await notifyTeamWithMentions({
           actorId: req.user.id,
           mentionedUserIds,
@@ -1321,6 +1321,7 @@ const addComment = async (req, res, next) => {
           defaultCategory: 'Comment',
           defaultTitle: `${req.user.name} commented on ${ticket.ticketId}.`,
           defaultMessage: text.trim().slice(0, 160),
+          sendDefaultComments: Boolean(prefs.prefComment),
           subLabel: `${ticket.ticketId} · ${ticket.module}`,
           ticketCode: ticket.ticketId,
           actionUrl: `/tickets/${ticket.ticketId}`,

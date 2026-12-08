@@ -124,6 +124,7 @@ async function notifyTeamWithMentions({
   defaultCategory = 'Comment',
   defaultTitle,
   defaultMessage,
+  sendDefaultComments = true,
   subLabel = '',
   ticketCode = '',
   actionUrl = '',
@@ -141,7 +142,13 @@ async function notifyTeamWithMentions({
   const allIds = [...new Set(activeUsers.map((u) => Number(u.id)))];
   if (allIds.length === 0) return;
 
-  const rows = allIds.map((uid) => {
+  const targetIds = sendDefaultComments
+    ? allIds
+    : allIds.filter((uid) => mentionSet.has(uid));
+
+  if (targetIds.length === 0) return;
+
+  const rows = targetIds.map((uid) => {
     const isMentioned = mentionSet.has(uid);
     return {
       userId: uid,
