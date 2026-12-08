@@ -30,9 +30,23 @@ module.exports = (sequelize) =>
         allowNull: false,
       },
       type: {
-        type: DataTypes.ENUM('Bug', 'Feature', 'Suggestion', 'Task', 'QA'),
+        type: DataTypes.ENUM(
+          'Bug',
+          'Feature',
+          'Suggestion',
+          'Task',
+          'QA',
+          'Epic',
+          'Story',
+          'Subtask'
+        ),
         allowNull: false,
         defaultValue: 'Bug',
+      },
+      parentId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        field: 'parent_id',
       },
       priority: {
         type: DataTypes.ENUM('LOW', 'MEDIUM', 'HIGH', 'CRITICAL'),

@@ -17,22 +17,36 @@ const {
   TicketCounter,
 } = require('../models/sql');
 
+async function fetchTableRows(model, tableName, orderById = true) {
+  const tableDesc = await sequelize.getQueryInterface().describeTable(tableName);
+  const existingColumns = new Set(Object.keys(tableDesc));
+  const attributes = Object.entries(model.rawAttributes)
+    .filter(([, attr]) => existingColumns.has(attr.field || attr.fieldName))
+    .map(([name]) => name);
+
+  return model.findAll({
+    attributes,
+    ...(orderById ? { order: [['id', 'ASC']] } : {}),
+    raw: true,
+  });
+}
+
 async function backupMysql() {
   await sequelize.authenticate();
 
   const tables = {
-    users: await User.findAll({ order: [['id', 'ASC']], raw: true }),
-    tickets: await Ticket.findAll({ order: [['id', 'ASC']], raw: true }),
-    ticket_assignees: await TicketAssignee.findAll({ order: [['id', 'ASC']], raw: true }),
-    ticket_comments: await TicketComment.findAll({ order: [['id', 'ASC']], raw: true }),
-    ticket_attachments: await TicketAttachment.findAll({ order: [['id', 'ASC']], raw: true }),
-    ticket_activity_history: await TicketActivityHistory.findAll({ order: [['id', 'ASC']], raw: true }),
-    releases: await Release.findAll({ order: [['id', 'ASC']], raw: true }),
-    release_tickets: await ReleaseTicket.findAll({ order: [['id', 'ASC']], raw: true }),
-    activities: await Activity.findAll({ order: [['id', 'ASC']], raw: true }),
-    notifications: await Notification.findAll({ order: [['id', 'ASC']], raw: true }),
-    workspace_settings: await WorkspaceSettings.findAll({ order: [['id', 'ASC']], raw: true }),
-    ticket_counters: await TicketCounter.findAll({ raw: true }),
+    users: await fetchTableRows(User, 'users'),
+    tickets: await fetchTableRows(Ticket, 'tickets'),
+    ticket_assignees: await fetchTableRows(TicketAssignee, 'ticket_assignees'),
+    ticket_comments: await fetchTableRows(TicketComment, 'ticket_comments'),
+    ticket_attachments: await fetchTableRows(TicketAttachment, 'ticket_attachments'),
+    ticket_activity_history: await fetchTableRows(TicketActivityHistory, 'ticket_activity_history'),
+    releases: await fetchTableRows(Release, 'releases'),
+    release_tickets: await fetchTableRows(ReleaseTicket, 'release_tickets'),
+    activities: await fetchTableRows(Activity, 'activities'),
+    notifications: await fetchTableRows(Notification, 'notifications'),
+    workspace_settings: await fetchTableRows(WorkspaceSettings, 'workspace_settings'),
+    ticket_counters: await fetchTableRows(TicketCounter, 'ticket_counters', false),
   };
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');

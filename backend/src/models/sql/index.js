@@ -12,6 +12,7 @@ const Activity = require('./Activity')(sequelize);
 const Notification = require('./Notification')(sequelize);
 const WorkspaceSettings = require('./WorkspaceSettings')(sequelize);
 const TicketCounter = require('./TicketCounter')(sequelize);
+const TicketLink = require('./TicketLink')(sequelize);
 
 // Ticket <-> User (Reporter & Ordered Assignees)
 User.hasMany(Ticket, { foreignKey: 'reporterId', as: 'reportedTickets' });
@@ -72,7 +73,19 @@ Activity.belongsTo(Ticket, { foreignKey: 'ticketRefId', as: 'ticket' });
 
 // Notification <-> User
 Notification.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+Notification.belongsTo(User, { foreignKey: 'actorId', as: 'actor' });
 User.hasMany(Notification, { foreignKey: 'userId', as: 'notifications' });
+
+// Ticket Hierarchy (Parent <-> Children)
+Ticket.belongsTo(Ticket, { foreignKey: 'parentId', as: 'parent' });
+Ticket.hasMany(Ticket, { foreignKey: 'parentId', as: 'children' });
+
+// Ticket Relationships (TicketLink)
+Ticket.hasMany(TicketLink, { foreignKey: 'sourceTicketId', as: 'outgoingLinks' });
+Ticket.hasMany(TicketLink, { foreignKey: 'targetTicketId', as: 'incomingLinks' });
+TicketLink.belongsTo(Ticket, { foreignKey: 'sourceTicketId', as: 'sourceTicket' });
+TicketLink.belongsTo(Ticket, { foreignKey: 'targetTicketId', as: 'targetTicket' });
+TicketLink.belongsTo(User, { foreignKey: 'createdById', as: 'createdBy' });
 
 module.exports = {
   sequelize,
@@ -88,4 +101,5 @@ module.exports = {
   Notification,
   WorkspaceSettings,
   TicketCounter,
+  TicketLink,
 };

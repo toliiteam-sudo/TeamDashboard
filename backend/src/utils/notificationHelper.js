@@ -1,4 +1,4 @@
-const { Notification, WorkspaceSettings } = require('../models/sql');
+const { Notification, WorkspaceSettings, User } = require('../models/sql');
 
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Kolkata';
 
@@ -29,11 +29,13 @@ async function getWorkspacePreferences(transaction = null) {
 }
 
 /**
- * Creates deduplicated notifications for target user IDs, excluding the acting user.
+ * Creates deduplicated notifications for target user IDs.
+ * Does NOT exclude the acting user unless excludeUserId is explicitly provided.
  */
 async function notifyUsers({
   userIds,
-  excludeUserId,
+  excludeUserId = null,
+  actorId = null,
   category,
   title,
   message,
@@ -47,7 +49,12 @@ async function notifyUsers({
     ...new Set(
       (userIds || [])
         .map((id) => Number(id))
-        .filter((id) => Number.isInteger(id) && id > 0 && id !== Number(excludeUserId))
+        .filter(
+          (id) =>
+            Number.isInteger(id) &&
+            id > 0 &&
+            (excludeUserId === null || id !== Number(excludeUserId))
+        )
     ),
   ];
 
@@ -56,6 +63,7 @@ async function notifyUsers({
   await Notification.bulkCreate(
     uniqueIds.map((uid) => ({
       userId: uid,
+      actorId: actorId ? Number(actorId) : null,
       category,
       title,
       message,
@@ -69,8 +77,93 @@ async function notifyUsers({
   );
 }
 
+/**
+ * Notifies all active team members (including the actor) with deduplication:
+ * strictly one notification per recipient per event.
+ */
+async function notifyTeam({
+  actorId = null,
+  category,
+  title,
+  message,
+  subLabel = '',
+  ticketCode = '',
+  actionUrl = '',
+  displayTime = formatTimeLabel(new Date()),
+  transaction = null,
+}) {
+  const activeUsers = await User.findAll({
+    where: { isActive: true },
+    attributes: ['id'],
+    transaction,
+  });
+  await notifyUsers({
+    userIds: activeUsers.map((u) => u.id),
+    actorId,
+    category,
+    title,
+    message,
+    subLabel,
+    ticketCode,
+    actionUrl,
+    displayTime,
+    transaction,
+  });
+}
+
+/**
+ * Notifies all active team members for a comment/mention event:
+ * mentioned users receive a 'Mention' notification, everyone else receives 'Comment'.
+ * Strictly one notification per recipient per event.
+ */
+async function notifyTeamWithMentions({
+  actorId = null,
+  mentionedUserIds = [],
+  mentionTitle,
+  mentionMessage,
+  defaultCategory = 'Comment',
+  defaultTitle,
+  defaultMessage,
+  subLabel = '',
+  ticketCode = '',
+  actionUrl = '',
+  displayTime = formatTimeLabel(new Date()),
+  transaction = null,
+}) {
+  const activeUsers = await User.findAll({
+    where: { isActive: true },
+    attributes: ['id'],
+    transaction,
+  });
+  const mentionSet = new Set(
+    (mentionedUserIds || []).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
+  );
+  const allIds = [...new Set(activeUsers.map((u) => Number(u.id)))];
+  if (allIds.length === 0) return;
+
+  const rows = allIds.map((uid) => {
+    const isMentioned = mentionSet.has(uid);
+    return {
+      userId: uid,
+      actorId: actorId ? Number(actorId) : null,
+      category: isMentioned ? 'Mention' : defaultCategory,
+      title: isMentioned ? mentionTitle : defaultTitle,
+      message: isMentioned ? mentionMessage : defaultMessage,
+      subLabel,
+      ticketCode,
+      actionUrl,
+      displayTime,
+      read: false,
+    };
+  });
+
+  await Notification.bulkCreate(rows, { transaction });
+}
+
 module.exports = {
   formatTimeLabel,
   getWorkspacePreferences,
   notifyUsers,
+  notifyTeam,
+  notifyTeamWithMentions,
 };

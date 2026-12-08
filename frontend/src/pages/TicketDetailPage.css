@@ -400,6 +400,129 @@
   flex-shrink: 0;
 }
 
+.tolii-detail-parent-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--tolii-muted);
+  margin-bottom: 4px;
+}
+
+.tolii-detail-parent-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--tolii-blue);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tolii-detail-parent-link:hover {
+  text-decoration: underline;
+}
+
+.tolii-child-progress {
+  margin-bottom: 12px;
+}
+
+.tolii-child-progress__bar {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--tolii-line);
+  overflow: hidden;
+}
+
+.tolii-child-progress__fill {
+  height: 100%;
+  background-color: var(--tolii-blue);
+  border-radius: var(--radius-full);
+  transition: width 0.2s ease;
+}
+
+.tolii-hierarchy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tolii-hierarchy-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-md);
+  background-color: var(--tolii-bg);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.tolii-hierarchy-item:hover {
+  border-color: #cbd5e1;
+  background-color: var(--tolii-white);
+}
+
+.tolii-hierarchy-item__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tolii-hierarchy-item__title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tolii-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tolii-hierarchy-item__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.tolii-link-form {
+  display: grid;
+  grid-template-columns: 160px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.tolii-link-rel-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tolii-blue);
+  background-color: var(--tolii-soft);
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .tolii-link-form {
+    grid-template-columns: 1fr;
+  }
+
+  .tolii-hierarchy-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .tolii-hierarchy-item__right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 @media (max-width: 1020px) {
   .tolii-detail-grid {
     grid-template-columns: 1fr;

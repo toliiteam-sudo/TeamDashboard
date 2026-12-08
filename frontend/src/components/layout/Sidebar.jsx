@@ -6,27 +6,23 @@ import {
   DashboardIcon,
   KanbanIcon,
   ListIcon,
-  CheckIcon,
   TeamIcon,
   CubeIcon,
   BellIcon,
-  SettingsIcon,
   LogoutIcon,
 } from '../ui/Icons';
 import './Sidebar.css';
 
 const WORKSPACE_LINKS = [
   { to: '/', label: 'Dashboard', icon: DashboardIcon, end: true },
-  { to: '/kanban', label: 'Kanban Board', icon: KanbanIcon },
+  { to: '/kanban', label: 'Board / Calendar', icon: KanbanIcon },
   { to: '/tickets', label: 'All Tickets', icon: ListIcon },
-  { to: '/my-tasks', label: 'My Tasks', icon: CheckIcon },
-  { to: '/team', label: 'Team', icon: TeamIcon },
+  { to: '/team', label: 'Team / Workload', icon: TeamIcon },
 ];
 
 const MANAGEMENT_LINKS = [
   { to: '/releases', label: 'Releases', icon: CubeIcon },
   { to: '/notifications', label: 'Notifications', icon: BellIcon },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 export function Sidebar({ mobileOpen, onCloseMobile }) {

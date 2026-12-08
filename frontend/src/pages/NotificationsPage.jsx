@@ -5,6 +5,7 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Tabs } from '../components/ui/Tabs';
 import { ClockIcon } from '../components/ui/Icons';
+import { useAuth } from '../context/AuthContext';
 import { formatShortDateTime } from '../utils/formatters';
 import { api } from '../services/api';
 import './NotificationsPage.css';
@@ -52,6 +53,27 @@ function CategoryIcon({ category }) {
           <line x1="11.5" y1="4.5" x2="4.5" y2="11.5" />
         </svg>
       );
+    case 'Ticket created':
+      return (
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <line x1="8" y1="3.5" x2="8" y2="12.5" />
+          <line x1="3.5" y1="8" x2="12.5" y2="8" />
+        </svg>
+      );
+    case 'Mention':
+      return (
+        <span style={{ fontWeight: 700, fontSize: '13px', lineHeight: 1 }}>@</span>
+      );
+    case 'Due date':
+      return <ClockIcon size={15} />;
+    case 'Ticket deleted':
+      return (
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 4.5h9" />
+          <path d="M6 4.5V3h4v1.5" />
+          <path d="M5 4.5l.6 8.2h4.8l.6-8.2" />
+        </svg>
+      );
     default:
       return <ClockIcon size={15} />;
   }
@@ -59,6 +81,7 @@ function CategoryIcon({ category }) {
 
 export function NotificationsPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [activeTab, setActiveTab] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -92,6 +115,8 @@ export function NotificationsPage() {
       { key: 'all', label: 'All' },
       { key: 'unread', label: `Unread · ${unreadCount}` },
       { key: 'read', label: 'Read' },
+      { key: 'mentions', label: 'Mentions' },
+      { key: 'my_activity', label: 'My Activity' },
     ],
     [unreadCount]
   );
@@ -99,8 +124,15 @@ export function NotificationsPage() {
   const visibleNotifications = useMemo(() => {
     if (activeTab === 'unread') return notifications.filter((n) => !n.read);
     if (activeTab === 'read') return notifications.filter((n) => n.read);
+    if (activeTab === 'mentions') {
+      return notifications.filter((n) => n.category === 'Mention');
+    }
+    if (activeTab === 'my_activity') {
+      const uid = String(user?._id || user?.id || '');
+      return notifications.filter((n) => n.actorId && String(n.actorId) === uid);
+    }
     return notifications;
-  }, [notifications, activeTab]);
+  }, [notifications, activeTab, user]);
 
   const handleMarkRead = async (id) => {
     try {
@@ -187,6 +219,10 @@ export function NotificationsPage() {
                 ? "You're all caught up!"
                 : activeTab === 'read'
                 ? 'No read notifications yet'
+                : activeTab === 'mentions'
+                ? 'No mentions yet'
+                : activeTab === 'my_activity'
+                ? 'No activity notifications yet'
                 : 'No notifications yet'}
             </div>
             <div className="tolii-notif-empty__sub">

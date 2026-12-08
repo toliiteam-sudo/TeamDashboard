@@ -7,6 +7,7 @@ const {
   TicketComment,
   TicketAttachment,
   TicketActivityHistory,
+  TicketLink,
   User,
   Activity,
   Notification,
@@ -19,9 +20,51 @@ const {
   formatTimeLabel,
   getWorkspacePreferences,
   notifyUsers,
+  notifyTeam,
+  notifyTeamWithMentions,
 } = require('../utils/notificationHelper');
 
+const extractMentionedUserIds = (text, activeUsers = []) => {
+  if (!text) return [];
+  const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matched = [];
+  for (const u of activeUsers) {
+    const fullName = String(u.name || '').trim();
+    const firstName = fullName.split(/\s+/)[0];
+    const fullRe = fullName
+      ? new RegExp(`(?:^|\\s)@${escapeRegExp(fullName)}(?=$|[\\s,;:!?)\\]}]|\\.(?=\\s|$))`, 'i')
+      : null;
+    const firstRe = firstName
+      ? new RegExp(`(?:^|\\s)@${escapeRegExp(firstName)}(?=$|[\\s,;:!?)\\]}]|\\.(?=\\s|$))`, 'i')
+      : null;
+    if ((fullRe && fullRe.test(text)) || (firstRe && firstRe.test(text))) {
+      matched.push(u.id);
+    }
+  }
+  return matched;
+};
+
+const formatDateOnlyKey = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+
 const formatHistoryTime = (date) => formatTimeLabel(date);
+
+const ALLOWED_TICKET_TYPES = new Set([
+  'Bug',
+  'Feature',
+  'Suggestion',
+  'Task',
+  'QA',
+  'Epic',
+  'Story',
+  'Subtask',
+]);
+
+const ALLOWED_LINK_TYPES = new Set([
+  'relates_to',
+  'blocks',
+  'is_blocked_by',
+  'duplicates',
+]);
 
 const TICKET_INCLUDE_LIST = [
   { model: User, as: 'reporter' },
@@ -31,6 +74,16 @@ const TICKET_INCLUDE_LIST = [
     include: [{ model: User, as: 'user' }],
   },
   { model: TicketAttachment, as: 'attachments' },
+  {
+    model: Ticket,
+    as: 'parent',
+    attributes: ['id', 'ticketId', 'title', 'type', 'status'],
+  },
+  {
+    model: Ticket,
+    as: 'children',
+    attributes: ['id', 'ticketId', 'title', 'type', 'status'],
+  },
 ];
 
 const TICKET_INCLUDE_DETAIL = [
@@ -50,6 +103,45 @@ const TICKET_INCLUDE_DETAIL = [
     ],
   },
   { model: TicketActivityHistory, as: 'activityHistory' },
+  {
+    model: Ticket,
+    as: 'parent',
+    attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
+  },
+  {
+    model: Ticket,
+    as: 'children',
+    attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
+    include: [
+      {
+        model: TicketAssignee,
+        as: 'assigneeLinks',
+        include: [{ model: User, as: 'user' }],
+      },
+    ],
+  },
+  {
+    model: TicketLink,
+    as: 'outgoingLinks',
+    include: [
+      {
+        model: Ticket,
+        as: 'targetTicket',
+        attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
+      },
+    ],
+  },
+  {
+    model: TicketLink,
+    as: 'incomingLinks',
+    include: [
+      {
+        model: Ticket,
+        as: 'sourceTicket',
+        attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
+      },
+    ],
+  },
 ];
 
 const findTicketByParam = async (rawParam, include = TICKET_INCLUDE_DETAIL, transaction = null) => {
@@ -84,6 +176,97 @@ const prependHistory = async (ticketId, text, displayTime, transaction) => {
   );
 };
 
+const getSubtreeDepth = async (rootId, transaction, depth = 1, visited = new Set()) => {
+  if (!rootId || visited.has(rootId)) return depth;
+  visited.add(rootId);
+  const children = await Ticket.findAll({
+    where: { parentId: rootId },
+    attributes: ['id'],
+    transaction,
+  });
+  if (children.length === 0) return depth;
+  let maxChildDepth = depth;
+  for (const child of children) {
+    const d = await getSubtreeDepth(child.id, transaction, depth + 1, visited);
+    if (d > maxChildDepth) maxChildDepth = d;
+  }
+  return maxChildDepth;
+};
+
+const validateParentAssignment = async ({
+  ticketId = null,
+  ticketType,
+  parentParam,
+  transaction,
+}) => {
+  if (parentParam === undefined || parentParam === null || parentParam === '') {
+    return null;
+  }
+
+  const parent = await findTicketByParam(parentParam, [], transaction);
+  if (!parent) {
+    const err = new Error('Parent ticket not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (ticketId && Number(parent.id) === Number(ticketId)) {
+    const err = new Error('A ticket cannot be its own parent.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (ticketType === 'Epic') {
+    const err = new Error('An Epic cannot be nested under a parent ticket.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (parent.type === 'Subtask') {
+    const err = new Error('A Subtask cannot have child tickets.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (ticketType === 'Story' && parent.type !== 'Epic') {
+    const err = new Error('A Story can only be nested under an Epic.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Walk up ancestry to detect cycles and measure parent depth
+  let parentDepth = 1;
+  let cursorParentId = parent.parentId;
+  const visited = new Set([Number(parent.id)]);
+  while (cursorParentId) {
+    if (ticketId && Number(cursorParentId) === Number(ticketId)) {
+      const err = new Error('Circular parent-child relationship is not allowed.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (visited.has(Number(cursorParentId))) break;
+    visited.add(Number(cursorParentId));
+    const ancestor = await Ticket.findByPk(cursorParentId, {
+      attributes: ['id', 'parentId'],
+      transaction,
+    });
+    if (!ancestor) break;
+    parentDepth += 1;
+    cursorParentId = ancestor.parentId;
+  }
+
+  const subtreeDepth = ticketId ? await getSubtreeDepth(ticketId, transaction) : 1;
+  if (parentDepth + subtreeDepth > 3) {
+    const err = new Error(
+      'Maximum ticket hierarchy depth of 3 levels (Epic → Story/Task → Subtask) exceeded.'
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  return parent;
+};
+
 const getTickets = async (req, res, next) => {
   try {
     const {
@@ -109,12 +292,31 @@ const getTickets = async (req, res, next) => {
 
     if (search && search.trim()) {
       const term = `%${search.trim()}%`;
-      where[Op.or] = [
+      const matchingUsers = await User.findAll({
+        where: { name: { [Op.like]: term }, isActive: true },
+        attributes: ['id'],
+      });
+      let assigneeMatchedTicketIds = [];
+      if (matchingUsers.length > 0) {
+        const assigneeLinks = await TicketAssignee.findAll({
+          where: { userId: { [Op.in]: matchingUsers.map((u) => u.id) } },
+          attributes: ['ticketId'],
+        });
+        assigneeMatchedTicketIds = assigneeLinks.map((l) => l.ticketId);
+      }
+
+      const searchOr = [
         { ticketId: { [Op.like]: term } },
         { title: { [Op.like]: term } },
+        { type: { [Op.like]: term } },
+        { status: { [Op.like]: term } },
         { module: { [Op.like]: term } },
         { description: { [Op.like]: term } },
       ];
+      if (assigneeMatchedTicketIds.length > 0) {
+        searchOr.push({ id: { [Op.in]: assigneeMatchedTicketIds } });
+      }
+      where[Op.or] = searchOr;
     }
 
     if (status && status !== 'ALL') where.status = status;
@@ -146,6 +348,13 @@ const getTickets = async (req, res, next) => {
     now.setUTCHours(0, 0, 0, 0);
     if (deadline === 'overdue') {
       where.deadline = { [Op.lt]: now };
+      if (!status || status === 'ALL') {
+        where.status = { [Op.and]: [{ [Op.ne]: 'VERIFIED' }, { [Op.ne]: 'DRAFT' }] };
+      }
+    } else if (deadline === 'today') {
+      const endOfToday = new Date(now);
+      endOfToday.setUTCHours(23, 59, 59, 999);
+      where.deadline = { [Op.between]: [now, endOfToday] };
       if (!status || status === 'ALL') {
         where.status = { [Op.and]: [{ [Op.ne]: 'VERIFIED' }, { [Op.ne]: 'DRAFT' }] };
       }
@@ -254,6 +463,7 @@ const createTicket = async (req, res, next) => {
       module: moduleName = 'Booking',
       assignees = [],
       deadline = null,
+      parentId = null,
       expectedBehaviour = '',
       actualBehaviour = '',
       stepsToReproduce = '',
@@ -263,6 +473,10 @@ const createTicket = async (req, res, next) => {
       isDraft = false,
       attachmentsMeta = [],
     } = req.body;
+
+    if (!ALLOWED_TICKET_TYPES.has(type)) {
+      return res.status(400).json({ message: 'Invalid ticket type.' });
+    }
 
     const sanitizedDescription = sanitizeTicketHtml(description);
 
@@ -324,6 +538,12 @@ const createTicket = async (req, res, next) => {
       await counterRow.update({ lastSequence: seq }, { transaction: t });
       const ticketCode = `TOLII-${String(seq).padStart(3, '0')}`;
 
+      const resolvedParent = await validateParentAssignment({
+        ticketType: type,
+        parentParam: parentId,
+        transaction: t,
+      });
+
       const ticket = await Ticket.create(
         {
           ticketId: ticketCode,
@@ -335,6 +555,7 @@ const createTicket = async (req, res, next) => {
           status: draftFlag ? 'DRAFT' : 'TODO',
           module: moduleName,
           reporterId: req.user.id,
+          parentId: resolvedParent ? resolvedParent.id : null,
           deadline: deadline ? new Date(deadline) : null,
           expectedBehaviour,
           actualBehaviour,
@@ -397,21 +618,30 @@ const createTicket = async (req, res, next) => {
           { transaction: t }
         );
 
-        const prefs = await getWorkspacePreferences(t);
-        if (prefs.prefAssignment) {
-          await notifyUsers({
-            userIds: parsedAssignees,
-            excludeUserId: req.user.id,
-            category: 'Assignment',
-            title: `${req.user.name} assigned a ticket to you.`,
-            message: `${req.user.name} assigned a ticket to you.`,
-            subLabel: `${ticket.ticketId} · ${ticket.module}`,
-            ticketCode: ticket.ticketId,
-            actionUrl: `/tickets/${ticket.ticketId}`,
-            displayTime: formatTimeLabel(now),
+        let assigneeSummary = '';
+        if (parsedAssignees.length > 0) {
+          const assigneeUsers = await User.findAll({
+            where: { id: parsedAssignees },
+            attributes: ['id', 'name'],
             transaction: t,
           });
+          const names = assigneeUsers.map((u) => u.name).filter(Boolean);
+          if (names.length > 0) {
+            assigneeSummary = ` · Assigned to ${names.join(', ')}`;
+          }
         }
+
+        await notifyTeam({
+          actorId: req.user.id,
+          category: 'Ticket created',
+          title: `${req.user.name} created ${ticket.type} ${ticket.ticketId}.`,
+          message: `${ticket.title}${assigneeSummary}`,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
       }
 
       return ticket.id;
@@ -551,14 +781,8 @@ const updateTicketStatus = async (req, res, next) => {
       );
 
       if (status === 'DONE') {
-        const activeUsers = await User.findAll({
-          where: { isActive: true },
-          transaction: t,
-        });
-        const testers = activeUsers.filter((u) => hasRole(u, 'Tester'));
-        await notifyUsers({
-          userIds: testers.map((tester) => tester.id),
-          excludeUserId: req.user.id,
+        await notifyTeam({
+          actorId: req.user.id,
           category: 'Status change',
           title: `${req.user.name} completed ${ticket.ticketId} for QA verification.`,
           message: `${req.user.name} marked ${ticket.ticketId} as DONE.`,
@@ -572,14 +796,8 @@ const updateTicketStatus = async (req, res, next) => {
         (previousStatus === 'DONE' || previousStatus === 'VERIFIED') &&
         status === 'IN PROGRESS'
       ) {
-        const assigneeRows = await TicketAssignee.findAll({
-          where: { ticketId: ticket.id },
-          attributes: ['userId'],
-          transaction: t,
-        });
-        await notifyUsers({
-          userIds: [ticket.reporterId, ...assigneeRows.map((a) => a.userId)],
-          excludeUserId: req.user.id,
+        await notifyTeam({
+          actorId: req.user.id,
           category: 'QA verification failed',
           title: `${req.user.name} returned ${ticket.ticketId} to development.`,
           message: `${req.user.name} moved ${ticket.ticketId} back to IN PROGRESS.`,
@@ -590,17 +808,59 @@ const updateTicketStatus = async (req, res, next) => {
           transaction: t,
         });
       } else if (status === 'VERIFIED') {
-        const assigneeRows = await TicketAssignee.findAll({
-          where: { ticketId: ticket.id },
-          attributes: ['userId'],
-          transaction: t,
-        });
-        await notifyUsers({
-          userIds: [ticket.reporterId, ...assigneeRows.map((a) => a.userId)],
-          excludeUserId: req.user.id,
+        await notifyTeam({
+          actorId: req.user.id,
           category: 'Status change',
           title: `${req.user.name} verified ${ticket.ticketId}.`,
           message: `${req.user.name} marked ${ticket.ticketId} as VERIFIED.`,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
+      } else if (previousStatus === 'TODO' && status === 'IN PROGRESS') {
+        await notifyTeam({
+          actorId: req.user.id,
+          category: 'Status change',
+          title: `${req.user.name} started work on ${ticket.ticketId}.`,
+          message: `${req.user.name} moved ${ticket.ticketId} to IN PROGRESS.`,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
+      } else if (previousStatus === 'IN PROGRESS' && status === 'TODO') {
+        await notifyTeam({
+          actorId: req.user.id,
+          category: 'Status change',
+          title: `${req.user.name} stopped work on ${ticket.ticketId}.`,
+          message: `${req.user.name} moved ${ticket.ticketId} back to TODO.`,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
+      } else if (previousStatus === 'DRAFT' && status === 'TODO') {
+        await notifyTeam({
+          actorId: req.user.id,
+          category: 'Ticket created',
+          title: `${req.user.name} published ${ticket.type} ${ticket.ticketId}.`,
+          message: ticket.title,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(now),
+          transaction: t,
+        });
+      } else {
+        await notifyTeam({
+          actorId: req.user.id,
+          category: 'Status change',
+          title: `${req.user.name} moved ${ticket.ticketId} to ${status}.`,
+          message: `${req.user.name} updated status of ${ticket.ticketId} to ${status}.`,
           subLabel: `${ticket.ticketId} · ${ticket.module}`,
           ticketCode: ticket.ticketId,
           actionUrl: `/tickets/${ticket.ticketId}`,
@@ -658,6 +918,13 @@ const updateTicket = async (req, res, next) => {
         });
       }
 
+      const nextType = req.body.type !== undefined ? req.body.type : ticket.type;
+      if (!ALLOWED_TICKET_TYPES.has(nextType)) {
+        const err = new Error('Invalid ticket type.');
+        err.statusCode = 400;
+        throw err;
+      }
+
       const updatable = [
         'title',
         'description',
@@ -693,8 +960,77 @@ const updateTicket = async (req, res, next) => {
         }
       });
 
+      const nextParentParam =
+        req.body.parentId !== undefined ? req.body.parentId : ticket.parentId;
+      if (req.body.parentId !== undefined || req.body.type !== undefined) {
+        if (nextType === 'Subtask') {
+          const childCount = await Ticket.count({
+            where: { parentId: ticket.id },
+            transaction: t,
+          });
+          if (childCount > 0) {
+            const err = new Error('A Subtask cannot have child tickets.');
+            err.statusCode = 400;
+            throw err;
+          }
+        }
+        const resolvedParent = await validateParentAssignment({
+          ticketId: ticket.id,
+          ticketType: nextType,
+          parentParam: nextParentParam,
+          transaction: t,
+        });
+        if (req.body.parentId !== undefined) {
+          updates.parentId = resolvedParent ? resolvedParent.id : null;
+        }
+      }
+
+      const prevDeadlineKey = formatDateOnlyKey(ticket.deadline);
+      const nextDeadlineKey =
+        req.body.deadline !== undefined
+          ? formatDateOnlyKey(req.body.deadline || null)
+          : prevDeadlineKey;
+      const deadlineChanged =
+        req.body.deadline !== undefined && prevDeadlineKey !== nextDeadlineKey;
+
+      if (deadlineChanged) {
+        const assigneeRowsForPerm = await TicketAssignee.findAll({
+          where: { ticketId: ticket.id },
+          attributes: ['userId'],
+          transaction: t,
+        });
+        const isAssignedForDeadline = assigneeRowsForPerm.some(
+          (a) => Number(a.userId) === Number(req.user.id)
+        );
+        const isReporterForDeadline = Number(ticket.reporterId) === Number(req.user.id);
+        const isAdminForDeadline = hasRole(req.user, 'Administrator');
+        if (!isAssignedForDeadline && !isReporterForDeadline && !isAdminForDeadline) {
+          const err = new Error(
+            'Only assigned members, the reporter, or an Administrator can change the due date.'
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+
       if (Object.keys(updates).length > 0) {
         await ticket.update(updates, { transaction: t });
+      }
+
+      if (deadlineChanged && !ticket.isDraft) {
+        await notifyTeam({
+          actorId: req.user.id,
+          category: 'Due date',
+          title: nextDeadlineKey
+            ? `${req.user.name} set due date on ${ticket.ticketId} to ${nextDeadlineKey}.`
+            : `${req.user.name} cleared due date on ${ticket.ticketId}.`,
+          message: ticket.title,
+          subLabel: `${ticket.ticketId} · ${ticket.module}`,
+          ticketCode: ticket.ticketId,
+          actionUrl: `/tickets/${ticket.ticketId}`,
+          displayTime: formatTimeLabel(new Date()),
+          transaction: t,
+        });
       }
 
       if (req.body.assignees !== undefined) {
@@ -710,7 +1046,9 @@ const updateTicket = async (req, res, next) => {
           transaction: t,
         });
         const prevSet = new Set(previousAssignees.map((a) => Number(a.userId)));
-        const addedIds = assigneeIds.filter((id) => !prevSet.has(id));
+        const nextSet = new Set(assigneeIds);
+        const assigneesChanged =
+          prevSet.size !== nextSet.size || assigneeIds.some((id) => !prevSet.has(id));
 
         await TicketAssignee.destroy({ where: { ticketId: ticket.id }, transaction: t });
         for (let i = 0; i < assigneeIds.length; i += 1) {
@@ -720,15 +1058,14 @@ const updateTicket = async (req, res, next) => {
           );
         }
 
-        if (addedIds.length > 0 && !ticket.isDraft) {
+        if (assigneesChanged && !ticket.isDraft) {
           const prefs = await getWorkspacePreferences(t);
           if (prefs.prefAssignment) {
-            await notifyUsers({
-              userIds: addedIds,
-              excludeUserId: req.user.id,
+            await notifyTeam({
+              actorId: req.user.id,
               category: 'Assignment',
-              title: `${req.user.name} assigned ${ticket.ticketId} to you.`,
-              message: `${req.user.name} assigned ${ticket.ticketId} to you.`,
+              title: `${req.user.name} updated assignees on ${ticket.ticketId}.`,
+              message: ticket.title,
               subLabel: `${ticket.ticketId} · ${ticket.module}`,
               ticketCode: ticket.ticketId,
               actionUrl: `/tickets/${ticket.ticketId}`,
@@ -822,17 +1159,20 @@ const addComment = async (req, res, next) => {
 
       const prefs = await getWorkspacePreferences(t);
       if (prefs.prefComment) {
-        const assigneeRows = await TicketAssignee.findAll({
-          where: { ticketId: ticket.id },
-          attributes: ['userId'],
+        const activeUsers = await User.findAll({
+          where: { isActive: true },
+          attributes: ['id', 'name'],
           transaction: t,
         });
-        await notifyUsers({
-          userIds: [ticket.reporterId, ...assigneeRows.map((a) => a.userId)],
-          excludeUserId: req.user.id,
-          category: 'Comment',
-          title: `${req.user.name} commented on ${ticket.ticketId}.`,
-          message: text.trim().slice(0, 160),
+        const mentionedUserIds = extractMentionedUserIds(text.trim(), activeUsers);
+        await notifyTeamWithMentions({
+          actorId: req.user.id,
+          mentionedUserIds,
+          mentionTitle: `${req.user.name} mentioned you on ${ticket.ticketId}.`,
+          mentionMessage: text.trim().slice(0, 160),
+          defaultCategory: 'Comment',
+          defaultTitle: `${req.user.name} commented on ${ticket.ticketId}.`,
+          defaultMessage: text.trim().slice(0, 160),
           subLabel: `${ticket.ticketId} · ${ticket.module}`,
           ticketCode: ticket.ticketId,
           actionUrl: `/tickets/${ticket.ticketId}`,
@@ -930,10 +1270,156 @@ const deleteTicket = async (req, res, next) => {
       return res.status(404).json({ message: 'Ticket not found.' });
     }
     const code = ticket.ticketId;
+    const ticketTitle = ticket.title;
+    const ticketModule = ticket.module;
+    const wasDraft = Boolean(ticket.isDraft);
     const storedFiles = (ticket.attachments || []).map((a) => ({ filename: a.filename }));
-    await ticket.destroy();
+    await sequelize.transaction(async (t) => {
+      // Preserve child tickets as standalone tickets when a parent is deleted
+      await Ticket.update(
+        { parentId: null },
+        { where: { parentId: ticket.id }, transaction: t }
+      );
+      await ticket.destroy({ transaction: t });
+      if (!wasDraft) {
+        await notifyTeam({
+          actorId: req.user.id,
+          category: 'Ticket deleted',
+          title: `${req.user.name} deleted ${code}.`,
+          message: ticketTitle,
+          subLabel: `${code} · ${ticketModule}`,
+          ticketCode: code,
+          actionUrl: '/tickets',
+          displayTime: formatTimeLabel(new Date()),
+          transaction: t,
+        });
+      }
+    });
     await deleteStoredFiles(storedFiles).catch(() => {});
     res.json({ message: `${code} deleted.` });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const addTicketLink = async (req, res, next) => {
+  try {
+    const { targetTicketId, linkType = 'relates_to' } = req.body;
+    if (!ALLOWED_LINK_TYPES.has(linkType)) {
+      return res.status(400).json({ message: 'Invalid ticket relationship type.' });
+    }
+    if (!targetTicketId) {
+      return res.status(400).json({ message: 'Target ticket is required.' });
+    }
+
+    const updatedId = await sequelize.transaction(async (t) => {
+      const source = await findTicketByParam(req.params.id, [], t);
+      if (!source) {
+        const err = new Error('Ticket not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const target = await findTicketByParam(targetTicketId, [], t);
+      if (!target) {
+        const err = new Error('Target ticket not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (Number(source.id) === Number(target.id)) {
+        const err = new Error('A ticket cannot be linked to itself.');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const existing = await TicketLink.findOne({
+        where: {
+          sourceTicketId: source.id,
+          targetTicketId: target.id,
+          linkType,
+        },
+        transaction: t,
+      });
+
+      if (existing) {
+        const err = new Error('This relationship already exists.');
+        err.statusCode = 409;
+        throw err;
+      }
+
+      await TicketLink.create(
+        {
+          sourceTicketId: source.id,
+          targetTicketId: target.id,
+          linkType,
+          createdById: req.user.id,
+        },
+        { transaction: t }
+      );
+
+      await prependHistory(
+        source.id,
+        `${req.user.name} linked ${target.ticketId} (${linkType.replace(/_/g, ' ')})`,
+        formatHistoryTime(new Date()),
+        t
+      );
+
+      return source.id;
+    });
+
+    const populated = await Ticket.findByPk(updatedId, {
+      include: TICKET_INCLUDE_DETAIL,
+    });
+    res.status(201).json({ ticket: serializeTicket(populated) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const removeTicketLink = async (req, res, next) => {
+  try {
+    const linkId = Number(req.params.linkId);
+    if (!Number.isInteger(linkId) || linkId <= 0) {
+      return res.status(404).json({ message: 'Ticket link not found.' });
+    }
+
+    const updatedId = await sequelize.transaction(async (t) => {
+      const ticket = await findTicketByParam(req.params.id, [], t);
+      if (!ticket) {
+        const err = new Error('Ticket not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const link = await TicketLink.findOne({
+        where: {
+          id: linkId,
+          [Op.or]: [{ sourceTicketId: ticket.id }, { targetTicketId: ticket.id }],
+        },
+        transaction: t,
+      });
+      if (!link) {
+        const err = new Error('Ticket link not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      await link.destroy({ transaction: t });
+      await prependHistory(
+        ticket.id,
+        `${req.user.name} removed a ticket link`,
+        formatHistoryTime(new Date()),
+        t
+      );
+
+      return ticket.id;
+    });
+
+    const populated = await Ticket.findByPk(updatedId, {
+      include: TICKET_INCLUDE_DETAIL,
+    });
+    res.json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);
   }
@@ -948,4 +1434,6 @@ module.exports = {
   addComment,
   addAttachments,
   deleteTicket,
+  addTicketLink,
+  removeTicketLink,
 };

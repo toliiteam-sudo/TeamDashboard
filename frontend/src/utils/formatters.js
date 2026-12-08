@@ -1,5 +1,23 @@
 export const APP_TIMEZONE = 'Asia/Kolkata';
 
+export const TICKET_TYPES = [
+  'Epic',
+  'Story',
+  'Task',
+  'Subtask',
+  'Bug',
+  'Feature',
+  'Suggestion',
+  'QA',
+];
+
+export const LINK_TYPE_OPTIONS = [
+  { value: 'relates_to', label: 'Relates to' },
+  { value: 'blocks', label: 'Blocks' },
+  { value: 'is_blocked_by', label: 'Is blocked by' },
+  { value: 'duplicates', label: 'Duplicates' },
+];
+
 export function formatShortDate(dateValue) {
   if (!dateValue) return '—';
   const d = new Date(dateValue);

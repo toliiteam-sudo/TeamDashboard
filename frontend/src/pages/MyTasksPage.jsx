@@ -153,7 +153,11 @@ export function MyTasksPage() {
                   return (
                     <tr
                       key={t._id}
-                      onClick={() => navigate(`/tickets/${t.ticketId}`)}
+                      onClick={() =>
+                        navigate(`/tickets/${t.ticketId}`, {
+                          state: { from: 'my-tasks', fromPath: '/my-tasks' },
+                        })
+                      }
                     >
                       <td>
                         <span className="tolii-ticket-id">{t.ticketId}</span>

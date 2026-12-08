@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -9,20 +9,23 @@ import { isRichTextEmpty } from '../utils/richText';
 import { Select } from '../components/ui/Select';
 import { UploadArrowIcon } from '../components/ui/Icons';
 import { useAuth } from '../context/AuthContext';
-import { formatFileSize } from '../utils/formatters';
+import { formatFileSize, TICKET_TYPES } from '../utils/formatters';
 import { api } from '../services/api';
 import './CreateTicketPage.css';
 
 export function CreateTicketPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const fileInputRef = useRef(null);
   const assigneeDropdownRef = useRef(null);
 
   const [users, setUsers] = useState([]);
+  const [parentOptions, setParentOptions] = useState([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [type, setType] = useState('Bug');
+  const [type, setType] = useState(searchParams.get('type') || 'Bug');
+  const [parentId, setParentId] = useState(searchParams.get('parent') || '');
   const [priority, setPriority] = useState('HIGH');
   const [moduleName, setModuleName] = useState('Booking');
   const [selectedAssignees, setSelectedAssignees] = useState([]);
@@ -45,6 +48,20 @@ export function CreateTicketPage() {
     api
       .getUsers()
       .then((res) => setUsers(res.users || []))
+      .catch(() => {});
+    api
+      .getTickets({ limit: 100 })
+      .then((res) => {
+        const validParents = (res.tickets || []).filter((t) => t.type !== 'Subtask');
+        setParentOptions(validParents);
+        const paramParent = searchParams.get('parent');
+        if (paramParent) {
+          const matched = validParents.find(
+            (t) => t.ticketId === paramParent || t._id === paramParent
+          );
+          if (matched) setParentId(matched._id);
+        }
+      })
       .catch(() => {});
     api
       .getSettings()
@@ -95,6 +112,7 @@ export function CreateTicketPage() {
       formData.append('type', type);
       formData.append('priority', priority);
       formData.append('module', moduleName);
+      if (type !== 'Epic' && parentId) formData.append('parentId', parentId);
       formData.append('assignees', selectedAssignees.join(','));
       if (deadline) formData.append('deadline', deadline);
       formData.append('expectedBehaviour', expectedBehaviour);
@@ -169,8 +187,12 @@ export function CreateTicketPage() {
                 label="Ticket type"
                 required
                 value={type}
-                onChange={(e) => setType(e.target.value)}
-                options={['Bug', 'Feature', 'Suggestion', 'Task', 'QA']}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setType(next);
+                  if (next === 'Epic') setParentId('');
+                }}
+                options={TICKET_TYPES}
               />
               <Select
                 label="Priority"
@@ -201,6 +223,19 @@ export function CreateTicketPage() {
                 ]}
               />
             </div>
+
+            {type !== 'Epic' && (
+              <Select
+                label="Parent ticket (optional)"
+                placeholder="None (standalone ticket)"
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
+                options={parentOptions.map((t) => ({
+                  value: t._id,
+                  label: `${t.ticketId} · ${t.type} · ${t.title}`,
+                }))}
+              />
+            )}
           </Card>
 
           {/* Section B */}
@@ -270,6 +305,19 @@ export function CreateTicketPage() {
                 </div>
               </div>
             </div>
+
+            {type !== 'Epic' && (
+              <Select
+                label="Parent ticket (optional)"
+                placeholder="None (standalone ticket)"
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
+                options={parentOptions.map((t) => ({
+                  value: t._id,
+                  label: `${t.ticketId} · ${t.type} · ${t.title}`,
+                }))}
+              />
+            )}
           </Card>
 
           {/* Section C */}
@@ -324,6 +372,19 @@ export function CreateTicketPage() {
                 onChange={(e) => setAppVersion(e.target.value)}
               />
             </div>
+
+            {type !== 'Epic' && (
+              <Select
+                label="Parent ticket (optional)"
+                placeholder="None (standalone ticket)"
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
+                options={parentOptions.map((t) => ({
+                  value: t._id,
+                  label: `${t.ticketId} · ${t.type} · ${t.title}`,
+                }))}
+              />
+            )}
           </Card>
 
           {/* Section D */}

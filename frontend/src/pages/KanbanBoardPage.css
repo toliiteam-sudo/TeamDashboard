@@ -2,6 +2,40 @@
   margin-bottom: 12px;
 }
 
+.tolii-view-switcher {
+  display: inline-flex;
+  background-color: var(--tolii-bg);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-md);
+  padding: 2px;
+}
+
+.tolii-view-switcher__btn {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tolii-muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tolii-view-switcher__btn.is-active {
+  background-color: var(--tolii-white);
+  color: var(--tolii-blue);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+}
+
+.tolii-kanban-card__hierarchy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--tolii-muted);
+  margin-bottom: 8px;
+}
+
 .tolii-kanban-toolbar__row {
   display: grid;
   grid-template-columns: minmax(220px, 1.8fr) repeat(5, minmax(105px, auto));

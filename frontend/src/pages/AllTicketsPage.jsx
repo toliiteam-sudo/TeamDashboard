@@ -9,7 +9,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { StatusBadge, PriorityBadge } from '../components/ui/Badge';
 import { SearchIcon } from '../components/ui/Icons';
 import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
-import { formatShortDate, isTicketOverdue } from '../utils/formatters';
+import { formatShortDate, isTicketOverdue, TICKET_TYPES } from '../utils/formatters';
 import { api } from '../services/api';
 import './AllTicketsPage.css';
 
@@ -29,18 +29,26 @@ export function AllTicketsPage() {
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [savedView, setSavedView] = useState(searchParams.get('view') || 'all');
   const [sort, setSort] = useState('newest');
-  const [status, setStatus] = useState(searchParams.get('view') === 'drafts' ? 'DRAFT' : 'ALL');
-  const [priority, setPriority] = useState('ALL');
-  const [ticketType, setTicketType] = useState('ALL');
-  const [assignee, setAssignee] = useState('ALL');
-  const [reporter, setReporter] = useState('ALL');
-  const [moduleName, setModuleName] = useState('ALL');
-  const [deadlineFilter, setDeadlineFilter] = useState('ALL');
+  const [status, setStatus] = useState(
+    searchParams.get('status') || (searchParams.get('view') === 'drafts' ? 'DRAFT' : 'ALL')
+  );
+  const [priority, setPriority] = useState(searchParams.get('priority') || 'ALL');
+  const [ticketType, setTicketType] = useState(searchParams.get('type') || 'ALL');
+  const [assignee, setAssignee] = useState(searchParams.get('assignee') || 'ALL');
+  const [reporter, setReporter] = useState(searchParams.get('reporter') || 'ALL');
+  const [moduleName, setModuleName] = useState(searchParams.get('module') || 'ALL');
+  const [deadlineFilter, setDeadlineFilter] = useState(searchParams.get('deadline') || 'ALL');
   const [createdDate, setCreatedDate] = useState('ALL');
 
   useEffect(() => {
     const q = searchParams.get('search');
     if (q !== null) setSearch(q);
+    const st = searchParams.get('status');
+    if (st !== null) setStatus(st);
+    const asg = searchParams.get('assignee');
+    if (asg !== null) setAssignee(asg);
+    const dl = searchParams.get('deadline');
+    if (dl !== null) setDeadlineFilter(dl);
     const v = searchParams.get('view');
     if (v === 'drafts') {
       setSavedView('drafts');
@@ -166,7 +174,7 @@ export function AllTicketsPage() {
           <div className="tolii-tickets-filters__search">
             <Input
               icon={<SearchIcon size={14} />}
-              placeholder="Search by ticket ID or keyword"
+              placeholder="Search ID, title, assignee, type, or status"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -243,11 +251,7 @@ export function AllTicketsPage() {
             }}
             options={[
               { value: 'ALL', label: 'Ticket type' },
-              'Bug',
-              'Feature',
-              'Suggestion',
-              'Task',
-              'QA',
+              ...TICKET_TYPES,
             ]}
           />
           <Select
@@ -302,6 +306,7 @@ export function AllTicketsPage() {
             }}
             options={[
               { value: 'ALL', label: 'Deadline' },
+              { value: 'today', label: 'Due Today' },
               { value: 'overdue', label: 'Overdue' },
               { value: 'upcoming', label: 'Upcoming' },
             ]}
@@ -369,7 +374,17 @@ export function AllTicketsPage() {
                   const primaryAssignee = t.assignees?.[0];
                   const overdue = isTicketOverdue(t);
                   return (
-                    <tr key={t._id} onClick={() => navigate(`/tickets/${t.ticketId}`)}>
+                    <tr
+                      key={t._id}
+                      onClick={() =>
+                        navigate(`/tickets/${t.ticketId}`, {
+                          state: {
+                            from: 'tickets',
+                            fromPath: `/tickets${searchParams.toString() ? `?${searchParams.toString()}` : ''}`,
+                          },
+                        })
+                      }
+                    >
                       <td>
                         <span className="tolii-ticket-id">{t.ticketId}</span>
                       </td>

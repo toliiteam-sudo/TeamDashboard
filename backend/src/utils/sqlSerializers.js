@@ -33,6 +33,44 @@ function serializeAttachment(a) {
   };
 }
 
+function serializeTicketSummary(t) {
+  if (!t) return null;
+  const sortedAssigneeLinks = [...(t.assigneeLinks || [])].sort(
+    (a, b) => a.position - b.position
+  );
+  const assignees = sortedAssigneeLinks
+    .map((link) => serializeUser(link.user))
+    .filter(Boolean);
+  return {
+    _id: String(t.id),
+    id: t.id,
+    ticketId: t.ticketId,
+    sequenceNumber: t.sequenceNumber,
+    title: t.title,
+    type: t.type,
+    priority: t.priority,
+    status: t.status,
+    module: t.module,
+    deadline: t.deadline || null,
+    parentId: t.parentId || null,
+    assignees,
+  };
+}
+
+const INVERSE_LINK_TYPE = {
+  relates_to: 'relates_to',
+  blocks: 'is_blocked_by',
+  is_blocked_by: 'blocks',
+  duplicates: 'duplicates',
+};
+
+const LINK_TYPE_LABELS = {
+  relates_to: 'Relates to',
+  blocks: 'Blocks',
+  is_blocked_by: 'Is blocked by',
+  duplicates: 'Duplicates',
+};
+
 function serializeTicket(t) {
   if (!t) return null;
 
@@ -73,6 +111,45 @@ function serializeTicket(t) {
       createdAt: h.createdAt,
     }));
 
+  const children = [...(t.children || [])]
+    .filter((c) => c.status !== 'DRAFT')
+    .sort((a, b) => (a.sequenceNumber || 0) - (b.sequenceNumber || 0))
+    .map(serializeTicketSummary);
+
+  const completedChildren = children.filter(
+    (c) => c.status === 'DONE' || c.status === 'VERIFIED'
+  ).length;
+  const childProgress = {
+    completed: completedChildren,
+    total: children.length,
+    percent: children.length > 0 ? Math.round((completedChildren / children.length) * 100) : 0,
+  };
+
+  const links = [];
+  (t.outgoingLinks || []).forEach((link) => {
+    if (!link.targetTicket) return;
+    links.push({
+      id: link.id,
+      _id: String(link.id),
+      linkType: link.linkType,
+      label: LINK_TYPE_LABELS[link.linkType] || link.linkType,
+      direction: 'outgoing',
+      ticket: serializeTicketSummary(link.targetTicket),
+    });
+  });
+  (t.incomingLinks || []).forEach((link) => {
+    if (!link.sourceTicket) return;
+    const inverseType = INVERSE_LINK_TYPE[link.linkType] || link.linkType;
+    links.push({
+      id: link.id,
+      _id: String(link.id),
+      linkType: inverseType,
+      label: LINK_TYPE_LABELS[inverseType] || inverseType,
+      direction: 'incoming',
+      ticket: serializeTicketSummary(link.sourceTicket),
+    });
+  });
+
   return {
     _id: String(t.id),
     id: t.id,
@@ -99,6 +176,11 @@ function serializeTicket(t) {
     activityHistory: sortedHistory,
     replyCount: t.replyCount,
     isDraft: Boolean(t.isDraft),
+    parentId: t.parentId || null,
+    parent: serializeTicketSummary(t.parent),
+    children,
+    childProgress,
+    links,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
   };
@@ -152,6 +234,7 @@ function serializeNotification(n) {
     _id: String(n.id),
     id: n.id,
     user: String(n.userId),
+    actorId: n.actorId ? String(n.actorId) : null,
     category: n.category,
     title: n.title,
     message: n.message,

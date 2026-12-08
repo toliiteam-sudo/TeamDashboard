@@ -16,7 +16,14 @@ import {
   formatFileSize,
   formatFullDate,
   formatShortDateTime,
+  LINK_TYPE_OPTIONS,
+  TICKET_TYPES,
 } from '../utils/formatters';
+import { QuickCreateModal } from '../components/tickets/QuickCreateModal';
+import {
+  CommentMentionInput,
+  splitCommentMentions,
+} from '../components/tickets/CommentMentionInput';
 import { hasRole, isUserAssigned } from '../utils/permissions';
 import { api, fetchAuthorizedBlob, getTicketAttachmentUrl } from '../services/api';
 import './TicketDetailPage.css';
@@ -191,10 +198,17 @@ export function TicketDetailPage() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [allTickets, setAllTickets] = useState([]);
+  const [childCreateOpen, setChildCreateOpen] = useState(false);
+  const [linkFormOpen, setLinkFormOpen] = useState(false);
+  const [linkTargetId, setLinkTargetId] = useState('');
+  const [linkType, setLinkType] = useState('relates_to');
+  const [linkingBusy, setLinkingBusy] = useState(false);
   const [editForm, setEditForm] = useState({
     title: '',
     description: '',
     type: 'Bug',
+    parentId: '',
     priority: 'HIGH',
     module: 'Booking',
     deadline: '',
@@ -210,18 +224,21 @@ export function TicketDetailPage() {
     setLoading(true);
     setError('');
     try {
-      const [ticketRes, usersRes] = await Promise.all([
+      const [ticketRes, usersRes, listRes] = await Promise.all([
         api.getTicket(id),
         api.getUsers(),
+        api.getTickets({ limit: 100 }).catch(() => ({ tickets: [] })),
       ]);
       const t = ticketRes.ticket;
       setTicket(t);
       setUsers(usersRes.users || []);
+      setAllTickets(listRes.tickets || []);
       setSelectedAssigneeIds((t.assignees || []).map((a) => a._id));
       setEditForm({
         title: t.title,
         description: t.description,
         type: t.type,
+        parentId: t.parentId ? String(t.parentId) : '',
         priority: t.priority,
         module: t.module,
         deadline: t.deadline ? new Date(t.deadline).toISOString().slice(0, 10) : '',
@@ -308,6 +325,7 @@ export function TicketDetailPage() {
       const res = await api.updateTicketStatus(ticket._id, targetStatus);
       setTicket(res.ticket);
       setCompleteConfirmOpen(false);
+      window.dispatchEvent(new CustomEvent('tolii:notifications-updated'));
       if (targetStatus === 'DONE') {
         setStatusSuccess(
           `${res.ticket.ticketId} submitted and marked as DONE. Ready for QA verification.`
@@ -393,6 +411,7 @@ export function TicketDetailPage() {
       setTicket(res.ticket);
       setCommentText('');
       setCommentFiles([]);
+      window.dispatchEvent(new CustomEvent('tolii:notifications-updated'));
     } catch (err) {
       setError(err.message || 'Could not add comment.');
     } finally {
@@ -408,6 +427,7 @@ export function TicketDetailPage() {
       });
       setTicket(res.ticket);
       setAssignModalOpen(false);
+      window.dispatchEvent(new CustomEvent('tolii:notifications-updated'));
     } catch (err) {
       setError(err.message);
     }
@@ -423,12 +443,44 @@ export function TicketDetailPage() {
     try {
       const res = await api.updateTicket(ticket._id, {
         ...editForm,
+        parentId: editForm.type === 'Epic' ? null : editForm.parentId || null,
         deadline: editForm.deadline || null,
       });
       setTicket(res.ticket);
       setEditModalOpen(false);
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleAddLink = async (e) => {
+    e.preventDefault();
+    if (!ticket || !linkTargetId) return;
+    setLinkingBusy(true);
+    setError('');
+    try {
+      const res = await api.addTicketLink(ticket._id, {
+        targetTicketId: linkTargetId,
+        linkType,
+      });
+      setTicket(res.ticket);
+      setLinkTargetId('');
+      setLinkFormOpen(false);
+    } catch (err) {
+      setError(err.message || 'Could not link ticket.');
+    } finally {
+      setLinkingBusy(false);
+    }
+  };
+
+  const handleRemoveLink = async (linkId) => {
+    if (!ticket) return;
+    setError('');
+    try {
+      const res = await api.removeTicketLink(ticket._id, linkId);
+      setTicket(res.ticket);
+    } catch (err) {
+      setError(err.message || 'Could not remove ticket link.');
     }
   };
 
@@ -468,6 +520,18 @@ export function TicketDetailPage() {
         <>
           <div className="tolii-page-header">
             <div>
+              {ticket.parent && (
+                <div className="tolii-detail-parent-crumb">
+                  <span>Parent:</span>
+                  <button
+                    type="button"
+                    className="tolii-detail-parent-link"
+                    onClick={() => navigate(`/tickets/${ticket.parent.ticketId}`)}
+                  >
+                    {ticket.parent.ticketId} · {ticket.parent.title}
+                  </button>
+                </div>
+              )}
               <h1 className="tolii-page-title">{ticket.title}</h1>
               <p className="tolii-page-subtitle">
                 {ticket.ticketId} / {ticket.module}
@@ -562,6 +626,175 @@ export function TicketDetailPage() {
                     <h3>Test environment</h3>
                     <p>{testEnvLine}</p>
                   </div>
+                )}
+              </Card>
+
+              {/* Child Tickets & Progress */}
+              {(ticket.type !== 'Subtask' || (ticket.children && ticket.children.length > 0)) && (
+                <Card className="tolii-detail-card">
+                  <div className="tolii-detail-card__head tolii-detail-card__head--row">
+                    <div>
+                      <h2 className="tolii-detail-card__heading">Child tickets</h2>
+                      <p className="tolii-detail-card__sub">
+                        {ticket.childProgress?.total > 0
+                          ? `${ticket.childProgress.completed} of ${ticket.childProgress.total} completed (${ticket.childProgress.percent}%)`
+                          : 'Break this ticket into child items (up to 3 hierarchy levels).'}
+                      </p>
+                    </div>
+                    {ticket.type !== 'Subtask' && !(ticket.parent && ticket.parent.parentId) && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setChildCreateOpen(true)}
+                      >
+                        + Add child ticket
+                      </Button>
+                    )}
+                  </div>
+
+                  {ticket.childProgress?.total > 0 && (
+                    <div className="tolii-child-progress">
+                      <div className="tolii-child-progress__bar">
+                        <div
+                          className="tolii-child-progress__fill"
+                          style={{ width: `${ticket.childProgress.percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {ticket.children && ticket.children.length > 0 ? (
+                    <div className="tolii-hierarchy-list">
+                      {ticket.children.map((child) => {
+                        const childAssignee = child.assignees?.[0];
+                        return (
+                          <div
+                            key={child._id}
+                            className="tolii-hierarchy-item"
+                            onClick={() => navigate(`/tickets/${child.ticketId}`)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                navigate(`/tickets/${child.ticketId}`);
+                              }
+                            }}
+                          >
+                            <div className="tolii-hierarchy-item__left">
+                              <span className="tolii-ticket-id">{child.ticketId}</span>
+                              <span className="tolii-detail-type">{child.type}</span>
+                              <span className="tolii-hierarchy-item__title">{child.title}</span>
+                            </div>
+                            <div className="tolii-hierarchy-item__right">
+                              {childAssignee && (
+                                <Avatar
+                                  initial={childAssignee.avatarInitial}
+                                  tone={childAssignee.avatarTone}
+                                  size="sm"
+                                />
+                              )}
+                              <StatusBadge status={child.status} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="tolii-detail-empty-note">No child tickets yet.</div>
+                  )}
+                </Card>
+              )}
+
+              {/* Linked Tickets */}
+              <Card className="tolii-detail-card">
+                <div className="tolii-detail-card__head tolii-detail-card__head--row">
+                  <div>
+                    <h2 className="tolii-detail-card__heading">Linked tickets</h2>
+                    <p className="tolii-detail-card__sub">
+                      {ticket.links?.length || 0} relationships
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setLinkFormOpen((o) => !o)}
+                  >
+                    {linkFormOpen ? 'Cancel' : '+ Link ticket'}
+                  </Button>
+                </div>
+
+                {linkFormOpen && (
+                  <form className="tolii-link-form" onSubmit={handleAddLink}>
+                    <Select
+                      compact
+                      value={linkType}
+                      onChange={(e) => setLinkType(e.target.value)}
+                      options={LINK_TYPE_OPTIONS}
+                    />
+                    <Select
+                      compact
+                      placeholder="Select ticket..."
+                      value={linkTargetId}
+                      onChange={(e) => setLinkTargetId(e.target.value)}
+                      options={allTickets
+                        .filter((t) => String(t._id) !== String(ticket._id))
+                        .map((t) => ({
+                          value: t._id,
+                          label: `${t.ticketId} · ${t.type} · ${t.title}`,
+                        }))}
+                    />
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      loading={linkingBusy}
+                      disabled={!linkTargetId}
+                    >
+                      Link
+                    </Button>
+                  </form>
+                )}
+
+                {ticket.links && ticket.links.length > 0 ? (
+                  <div className="tolii-hierarchy-list">
+                    {ticket.links.map((link) => (
+                      <div key={`${link.id}-${link.direction}`} className="tolii-hierarchy-item">
+                        <div
+                          className="tolii-hierarchy-item__left"
+                          style={{ cursor: 'pointer', flex: 1 }}
+                          onClick={() => navigate(`/tickets/${link.ticket.ticketId}`)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              navigate(`/tickets/${link.ticket.ticketId}`);
+                            }
+                          }}
+                        >
+                          <span className="tolii-link-rel-badge">{link.label}</span>
+                          <span className="tolii-ticket-id">{link.ticket.ticketId}</span>
+                          <span className="tolii-detail-type">{link.ticket.type}</span>
+                          <span className="tolii-hierarchy-item__title">{link.ticket.title}</span>
+                        </div>
+                        <div className="tolii-hierarchy-item__right">
+                          <StatusBadge status={link.ticket.status} />
+                          <button
+                            type="button"
+                            className="tolii-att-action-btn"
+                            onClick={() => handleRemoveLink(link.id)}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="tolii-detail-empty-note">No linked tickets yet.</div>
                 )}
               </Card>
 
@@ -663,7 +896,17 @@ export function TicketDetailPage() {
                           <strong>{c.author?.name || 'Team Member'}</strong>
                           <span>· {c.createdAt ? formatShortDateTime(c.createdAt) : c.displayTime}</span>
                         </div>
-                        <p className="tolii-comment-text">{c.text}</p>
+                        <p className="tolii-comment-text">
+                          {splitCommentMentions(c.text, users).map((seg, segIdx) =>
+                            seg.type === 'mention' ? (
+                              <span key={segIdx} className="tolii-comment-mention">
+                                {seg.value}
+                              </span>
+                            ) : (
+                              <React.Fragment key={segIdx}>{seg.value}</React.Fragment>
+                            )
+                          )}
+                        </p>
                         {Array.isArray(c.attachments) && c.attachments.length > 0 && (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '6px' }}>
                             {c.attachments.map((att, attIdx) => {
@@ -723,12 +966,13 @@ export function TicketDetailPage() {
                 </div>
 
                 <form className="tolii-comment-form" onSubmit={handlePostComment}>
-                  <Textarea
+                  <CommentMentionInput
                     label="Add a comment"
                     rows={2}
                     placeholder="Write a comment... @ to mention"
                     value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
+                    onChange={setCommentText}
+                    users={users}
                   />
                   {commentFiles.length > 0 && (
                     <div className="tolii-comment-files-note">
@@ -1102,8 +1346,15 @@ export function TicketDetailPage() {
                 <Select
                   label="Type"
                   value={editForm.type}
-                  onChange={(e) => setEditForm((f) => ({ ...f, type: e.target.value }))}
-                  options={['Bug', 'Feature', 'Suggestion', 'Task', 'QA']}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setEditForm((f) => ({
+                      ...f,
+                      type: next,
+                      parentId: next === 'Epic' ? '' : f.parentId,
+                    }));
+                  }}
+                  options={TICKET_TYPES}
                 />
                 <Select
                   label="Priority"
@@ -1161,6 +1412,20 @@ export function TicketDetailPage() {
                   onChange={(e) => setEditForm((f) => ({ ...f, appVersion: e.target.value }))}
                 />
               </div>
+              {editForm.type !== 'Epic' && (
+                <Select
+                  label="Parent ticket (optional)"
+                  placeholder="None (standalone ticket)"
+                  value={editForm.parentId}
+                  onChange={(e) => setEditForm((f) => ({ ...f, parentId: e.target.value }))}
+                  options={allTickets
+                    .filter((t) => String(t._id) !== String(ticket._id) && t.type !== 'Subtask')
+                    .map((t) => ({
+                      value: t._id,
+                      label: `${t.ticketId} · ${t.type} · ${t.title}`,
+                    }))}
+                />
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
                 <Button variant="secondary" onClick={() => setEditModalOpen(false)}>
                   Cancel
@@ -1173,6 +1438,12 @@ export function TicketDetailPage() {
           </Modal>
 
           {/* Delete Ticket Confirm Modal */}
+          <QuickCreateModal
+            open={childCreateOpen}
+            onClose={() => setChildCreateOpen(false)}
+            defaultParentTicket={ticket}
+            onCreated={() => loadTicket()}
+          />
           <Modal
             open={deleteConfirmOpen}
             onClose={() => !deleting && setDeleteConfirmOpen(false)}

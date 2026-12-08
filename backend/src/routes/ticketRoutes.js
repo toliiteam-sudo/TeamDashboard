@@ -8,6 +8,8 @@ const {
   addComment,
   addAttachments,
   deleteTicket,
+  addTicketLink,
+  removeTicketLink,
 } = require('../controllers/ticketController');
 const { serveTicketAttachment } = require('../controllers/attachmentController');
 const { protect } = require('../middleware/auth');
@@ -23,6 +25,8 @@ router.get('/:id/attachments/:attachmentId', serveTicketAttachment);
 router.post('/', upload.array('attachments', 10), createTicket);
 router.post('/:id/attachments', upload.array('attachments', 10), addAttachments);
 router.post('/:id/comments', upload.array('attachments', 5), addComment);
+router.post('/:id/links', addTicketLink);
+router.delete('/:id/links/:linkId', removeTicketLink);
 router.patch('/:id/status', updateTicketStatus);
 router.patch('/:id', updateTicket);
 router.delete('/:id', deleteTicket);

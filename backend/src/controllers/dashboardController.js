@@ -14,10 +14,12 @@ const {
 } = require('../utils/sqlSerializers');
 const { buildMemberWorkload } = require('../utils/workloadStats');
 
-const getDashboardData = async (_req, res, next) => {
+const getDashboardData = async (req, res, next) => {
   try {
     const referenceNow = new Date();
     referenceNow.setUTCHours(0, 0, 0, 0);
+    const endOfToday = new Date(referenceNow);
+    endOfToday.setUTCHours(23, 59, 59, 999);
 
     const [allTicketsRaw, usersRaw, latestReleaseRaw, recentActivitiesRaw] =
       await Promise.all([
@@ -90,6 +92,40 @@ const getDashboardData = async (_req, res, next) => {
       .sort((a, b) => b.sequenceNumber - a.sequenceNumber)
       .slice(0, 3);
 
+    const myUserId = Number(req.user?.id || 0);
+    const myTickets = allTickets.filter((t) =>
+      (t.assignees || []).some((a) => Number(a.id) === myUserId)
+    );
+    const myTasks = {
+      totalAssignedActive: myTickets.filter((t) => t.status !== 'VERIFIED').length,
+      inProgress: myTickets.filter((t) => t.status === 'IN PROGRESS').length,
+      dueToday: myTickets.filter(
+        (t) =>
+          t.deadline &&
+          t.status !== 'VERIFIED' &&
+          new Date(t.deadline) >= referenceNow &&
+          new Date(t.deadline) <= endOfToday
+      ).length,
+      overdue: myTickets.filter(
+        (t) => t.deadline && t.status !== 'VERIFIED' && new Date(t.deadline) < referenceNow
+      ).length,
+      completed: myTickets.filter(
+        (t) => t.status === 'DONE' || t.status === 'VERIFIED'
+      ).length,
+    };
+
+    const projectProgress = {
+      total: allTickets.length,
+      todo: statusCounts.TODO,
+      inProgress: statusCounts['IN PROGRESS'],
+      done: statusCounts.DONE,
+      verified: statusCounts.VERIFIED,
+      completionPercent:
+        allTickets.length > 0
+          ? Math.round((statusCounts.VERIFIED / allTickets.length) * 100)
+          : 0,
+    };
+
     res.json({
       kpis: {
         total: allTickets.length,
@@ -99,6 +135,8 @@ const getDashboardData = async (_req, res, next) => {
         verified: statusCounts.VERIFIED,
         overdue: overdueCount,
       },
+      myTasks,
+      projectProgress,
       distribution: [
         { key: 'TODO', label: 'TODO', count: statusCounts.TODO },
         { key: 'IN PROGRESS', label: 'IN PROGRESS', count: statusCounts['IN PROGRESS'] },

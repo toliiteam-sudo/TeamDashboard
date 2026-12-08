@@ -261,6 +261,15 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  addTicketLink: (id, payload) =>
+    request(`/tickets/${id}/links`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  removeTicketLink: (id, linkId) =>
+    request(`/tickets/${id}/links/${linkId}`, {
+      method: 'DELETE',
+    }),
   deleteTicket: (id) =>
     request(`/tickets/${id}`, {
       method: 'DELETE',

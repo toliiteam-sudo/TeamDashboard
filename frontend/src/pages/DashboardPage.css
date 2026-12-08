@@ -413,8 +413,83 @@
   }
 }
 
+.tolii-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tolii-summary-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 10px;
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-md);
+  background-color: var(--tolii-bg);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.tolii-summary-stat:hover {
+  border-color: var(--tolii-blue);
+  background-color: var(--tolii-white);
+}
+
+.tolii-summary-stat__val {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  line-height: 1.15;
+}
+
+.tolii-summary-stat.is-danger .tolii-summary-stat__val {
+  color: var(--tolii-red);
+}
+
+.tolii-summary-stat__label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tolii-muted);
+}
+
+.tolii-progress-pct {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tolii-green);
+}
+
+.tolii-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background-color: var(--tolii-line);
+  overflow: hidden;
+  margin-top: 12px;
+}
+
+.tolii-progress-fill {
+  height: 100%;
+  background-color: var(--tolii-green);
+  border-radius: var(--radius-full);
+  transition: width 0.25s ease;
+}
+
+@media (max-width: 1180px) {
+  .tolii-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 600px) {
   .tolii-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tolii-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

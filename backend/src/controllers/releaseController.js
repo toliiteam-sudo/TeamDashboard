@@ -170,7 +170,7 @@ const createRelease = async (req, res, next) => {
         });
         await notifyUsers({
           userIds: activeUsers.map((u) => u.id),
-          excludeUserId: req.user.id,
+          actorId: req.user.id,
           category: 'APK release',
           title: `${req.user.name} published ${created.name}.`,
           message: `Build ${Number(buildNumber)} (${platform}) is ready for testing.`,

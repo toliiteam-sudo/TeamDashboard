@@ -40,6 +40,13 @@
 .tolii-breadcrumb__root {
   color: var(--tolii-muted);
   font-weight: 400;
+  text-decoration: none;
+  transition: color 0.14s ease;
+}
+
+.tolii-breadcrumb__root:hover {
+  color: var(--tolii-blue);
+  text-decoration: underline;
 }
 
 .tolii-breadcrumb__sep {
@@ -49,6 +56,13 @@
 .tolii-breadcrumb__current {
   color: var(--tolii-ink);
   font-weight: 600;
+  text-decoration: none;
+  transition: color 0.14s ease;
+}
+
+.tolii-breadcrumb__current:hover {
+  color: var(--tolii-blue);
+  text-decoration: underline;
 }
 
 .tolii-topbar__right {
@@ -95,6 +109,87 @@
   color: var(--tolii-muted);
 }
 
+.tolii-topbar-search__dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 28px rgba(16, 24, 40, 0.14);
+  padding: 6px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tolii-topbar-search__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  text-align: left;
+}
+
+.tolii-topbar-search__item:hover {
+  background-color: var(--tolii-soft);
+}
+
+.tolii-topbar-search__id {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tolii-blue);
+}
+
+.tolii-topbar-search__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tolii-ink);
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tolii-topbar-search__meta {
+  font-size: 11px;
+  color: var(--tolii-muted);
+}
+
+.tolii-topbar-search__empty {
+  padding: 12px 10px;
+  font-size: 12.5px;
+  color: var(--tolii-muted);
+  text-align: center;
+}
+
+.tolii-topbar-search__all {
+  margin-top: 2px;
+  border: none;
+  border-top: 1px solid var(--tolii-line);
+  background: transparent;
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tolii-blue);
+  cursor: pointer;
+  text-align: center;
+  width: 100%;
+}
+
+.tolii-topbar-search__all:hover {
+  text-decoration: underline;
+}
+
 .tolii-topbar-bell {
   position: relative;
   width: 34px;
@@ -121,6 +216,28 @@
   height: 6px;
   border-radius: 50%;
   background-color: var(--tolii-red);
+}
+
+.tolii-topbar-help-mark {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tolii-topbar-profile-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tolii-topbar-profile-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 @media (max-width: 900px) {

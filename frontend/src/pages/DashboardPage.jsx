@@ -10,6 +10,7 @@ import { QuickCreateModal } from '../components/tickets/QuickCreateModal';
 import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
 import { WorkloadOverviewCard } from '../components/team/WorkloadOverviewCard';
 import { CheckIcon, ClockIcon, CubeIcon, KanbanIcon, ListIcon } from '../components/ui/Icons';
+import { useAuth } from '../context/AuthContext';
 import {
   APP_TIMEZONE,
   formatDeadlineRelative,
@@ -74,6 +75,7 @@ function DonutChart({ distribution, total }) {
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -99,6 +101,22 @@ export function DashboardPage() {
   }, [loadDashboard]);
 
   const kpis = data?.kpis || { total: 0, todo: 0, inProgress: 0, done: 0, verified: 0, overdue: 0 };
+  const myTasks = data?.myTasks || {
+    totalAssignedActive: 0,
+    inProgress: 0,
+    dueToday: 0,
+    overdue: 0,
+    completed: 0,
+  };
+  const projectProgress = data?.projectProgress || {
+    total: kpis.total,
+    todo: kpis.todo,
+    inProgress: kpis.inProgress,
+    done: kpis.done,
+    verified: kpis.verified,
+    completionPercent: kpis.total > 0 ? Math.round((kpis.verified / kpis.total) * 100) : 0,
+  };
+  const myUid = user?._id || user?.id || '';
   const distribution = data?.distribution || [];
   const workload = data?.workload || [];
   const release = data?.latestRelease;
@@ -194,6 +212,138 @@ export function DashboardPage() {
               </div>
               <div className="tolii-kpi-card__val">{kpis.overdue}</div>
               <div className="tolii-kpi-card__sub">Need attention</div>
+            </Card>
+          </div>
+
+          {/* Row 1.5: My Tasks Summary & Project Progress Overview */}
+          <div className="tolii-dash-row-2">
+            <Card>
+              <div className="tolii-card-head-row">
+                <div>
+                  <h2 className="tolii-card-title">My Tasks Summary</h2>
+                  <p className="tolii-card-subtitle">
+                    Assigned work for {user?.name || 'you'}
+                  </p>
+                </div>
+                <Link to="/my-tasks" className="tolii-text-link">
+                  Open My Tasks
+                </Link>
+              </div>
+
+              <div className="tolii-summary-grid">
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() => navigate(`/tickets?assignee=${encodeURIComponent(myUid)}`)}
+                >
+                  <span className="tolii-summary-stat__val">{myTasks.totalAssignedActive}</span>
+                  <span className="tolii-summary-stat__label">Active Assigned</span>
+                </button>
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() =>
+                    navigate(`/tickets?assignee=${encodeURIComponent(myUid)}&status=${encodeURIComponent('IN PROGRESS')}`)
+                  }
+                >
+                  <span className="tolii-summary-stat__val">{myTasks.inProgress}</span>
+                  <span className="tolii-summary-stat__label">In Progress</span>
+                </button>
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() =>
+                    navigate(`/tickets?assignee=${encodeURIComponent(myUid)}&deadline=today`)
+                  }
+                >
+                  <span className="tolii-summary-stat__val">{myTasks.dueToday}</span>
+                  <span className="tolii-summary-stat__label">Due Today</span>
+                </button>
+                <button
+                  type="button"
+                  className={`tolii-summary-stat ${myTasks.overdue > 0 ? 'is-danger' : ''}`}
+                  onClick={() =>
+                    navigate(`/tickets?assignee=${encodeURIComponent(myUid)}&deadline=overdue`)
+                  }
+                >
+                  <span className="tolii-summary-stat__val">{myTasks.overdue}</span>
+                  <span className="tolii-summary-stat__label">Overdue</span>
+                </button>
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() =>
+                    navigate(`/tickets?assignee=${encodeURIComponent(myUid)}&status=VERIFIED`)
+                  }
+                >
+                  <span className="tolii-summary-stat__val">{myTasks.completed}</span>
+                  <span className="tolii-summary-stat__label">Done / Verified</span>
+                </button>
+              </div>
+            </Card>
+
+            <Card>
+              <div className="tolii-card-head-row">
+                <div>
+                  <h2 className="tolii-card-title">Project Progress</h2>
+                  <p className="tolii-card-subtitle">
+                    Completion across {projectProgress.total} active workspace tickets
+                  </p>
+                </div>
+                <span className="tolii-progress-pct">
+                  {projectProgress.completionPercent}% verified
+                </span>
+              </div>
+
+              <div className="tolii-progress-track" aria-label="Workspace completion progress">
+                <div
+                  className="tolii-progress-fill"
+                  style={{ width: `${projectProgress.completionPercent}%` }}
+                />
+              </div>
+
+              <div className="tolii-summary-grid">
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() => navigate('/tickets')}
+                >
+                  <span className="tolii-summary-stat__val">{projectProgress.total}</span>
+                  <span className="tolii-summary-stat__label">Total</span>
+                </button>
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() => navigate('/tickets?status=TODO')}
+                >
+                  <span className="tolii-summary-stat__val">{projectProgress.todo}</span>
+                  <span className="tolii-summary-stat__label">To Do</span>
+                </button>
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() => navigate(`/tickets?status=${encodeURIComponent('IN PROGRESS')}`)}
+                >
+                  <span className="tolii-summary-stat__val">{projectProgress.inProgress}</span>
+                  <span className="tolii-summary-stat__label">In Progress</span>
+                </button>
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() => navigate('/tickets?status=DONE')}
+                >
+                  <span className="tolii-summary-stat__val">{projectProgress.done}</span>
+                  <span className="tolii-summary-stat__label">Done (QA)</span>
+                </button>
+                <button
+                  type="button"
+                  className="tolii-summary-stat"
+                  onClick={() => navigate('/tickets?status=VERIFIED')}
+                >
+                  <span className="tolii-summary-stat__val">{projectProgress.verified}</span>
+                  <span className="tolii-summary-stat__label">Verified</span>
+                </button>
+              </div>
             </Card>
           </div>
 

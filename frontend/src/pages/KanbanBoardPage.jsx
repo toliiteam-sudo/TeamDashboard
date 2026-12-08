@@ -10,8 +10,9 @@ import { PriorityBadge } from '../components/ui/Badge';
 import { GripIcon, SearchIcon } from '../components/ui/Icons';
 import { QuickCreateModal } from '../components/tickets/QuickCreateModal';
 import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
+import { KanbanCalendarView } from '../components/kanban/KanbanCalendarView';
 import { useAuth } from '../context/AuthContext';
-import { formatShortDate, isTicketOverdue } from '../utils/formatters';
+import { formatShortDate, isTicketOverdue, TICKET_TYPES } from '../utils/formatters';
 import { hasRole, isUserAssigned } from '../utils/permissions';
 import { api } from '../services/api';
 import './KanbanBoardPage.css';
@@ -64,6 +65,7 @@ export function KanbanBoardPage() {
   const [dragOverCol, setDragOverCol] = useState(null);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState(null);
+  const [viewMode, setViewMode] = useState('board'); // 'board' | 'calendar'
 
   const [search, setSearch] = useState('');
   const [assignee, setAssignee] = useState('ALL');
@@ -166,6 +168,22 @@ export function KanbanBoardPage() {
           </p>
         </div>
         <div className="tolii-page-actions">
+          <div className="tolii-view-switcher" role="group" aria-label="Kanban view mode">
+            <button
+              type="button"
+              className={`tolii-view-switcher__btn ${viewMode === 'board' ? 'is-active' : ''}`}
+              onClick={() => setViewMode('board')}
+            >
+              Board
+            </button>
+            <button
+              type="button"
+              className={`tolii-view-switcher__btn ${viewMode === 'calendar' ? 'is-active' : ''}`}
+              onClick={() => setViewMode('calendar')}
+            >
+              Calendar
+            </button>
+          </div>
           <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
             + Create Ticket
           </Button>
@@ -210,11 +228,7 @@ export function KanbanBoardPage() {
             onChange={(e) => setTicketType(e.target.value)}
             options={[
               { value: 'ALL', label: 'Ticket type' },
-              'Bug',
-              'Feature',
-              'Suggestion',
-              'Task',
-              'QA',
+              ...TICKET_TYPES,
             ]}
           />
           <Select
@@ -257,7 +271,15 @@ export function KanbanBoardPage() {
 
       {error && <div className="tolii-error-banner">{error}</div>}
 
-      {loading && tickets.length === 0 ? (
+      {viewMode === 'calendar' ? (
+        loading && tickets.length === 0 ? (
+          <Card>
+            <div className="tolii-state-message">Loading calendar tickets...</div>
+          </Card>
+        ) : (
+          <KanbanCalendarView tickets={tickets} onTicketUpdated={fetchBoard} />
+        )
+      ) : loading && tickets.length === 0 ? (
         <Card>
           <div className="tolii-state-message">Loading board tickets...</div>
         </Card>
@@ -310,7 +332,11 @@ export function KanbanBoardPage() {
                           setDraggedId(null);
                           setDragOverCol(null);
                         }}
-                        onClick={() => navigate(`/tickets/${t.ticketId}`)}
+                        onClick={() =>
+                          navigate(`/tickets/${t.ticketId}`, {
+                            state: { from: 'board', fromPath: '/kanban' },
+                          })
+                        }
                         className="tolii-kanban-card"
                       >
                         <div className="tolii-kanban-card__top">
@@ -321,6 +347,18 @@ export function KanbanBoardPage() {
                         </div>
 
                         <div className="tolii-kanban-card__title">{t.title}</div>
+
+                        {(t.parent || (t.children && t.children.length > 0)) && (
+                          <div className="tolii-kanban-card__hierarchy">
+                            {t.parent && <span>↳ {t.parent.ticketId}</span>}
+                            {t.children && t.children.length > 0 && (
+                              <span>
+                                {t.children.filter((c) => c.status === 'DONE' || c.status === 'VERIFIED').length}/
+                                {t.children.length} children
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                         <div className="tolii-kanban-card__meta">
                           <span className="tolii-kanban-card__module">

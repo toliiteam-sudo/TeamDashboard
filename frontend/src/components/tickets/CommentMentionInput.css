@@ -1,0 +1,106 @@
+.tolii-mention-box {
+  position: relative;
+  width: 100%;
+  border-radius: var(--radius-md);
+  background-color: var(--tolii-white);
+}
+
+.tolii-mention-backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  overflow-y: auto;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tolii-mention-highlights {
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  color: var(--tolii-ink);
+}
+
+.tolii-mention-mark {
+  background-color: var(--tolii-soft);
+  color: var(--tolii-blue);
+  border-radius: 3px;
+  padding: 0;
+  font-weight: inherit;
+}
+
+.tolii-mention-textarea {
+  position: relative;
+  z-index: 2;
+  background-color: transparent !important;
+  color: transparent !important;
+  caret-color: var(--tolii-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.tolii-mention-textarea::placeholder {
+  color: var(--tolii-muted);
+}
+
+.tolii-mention-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  max-height: 210px;
+  overflow-y: auto;
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+  padding: 4px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tolii-mention-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+  color: var(--tolii-ink);
+}
+
+.tolii-mention-option:hover,
+.tolii-mention-option.is-active {
+  background-color: var(--tolii-soft);
+}
+
+.tolii-mention-option__name {
+  font-weight: 600;
+  color: var(--tolii-ink);
+}
+
+.tolii-mention-option__role {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--tolii-muted);
+}
+
+.tolii-comment-mention {
+  background-color: var(--tolii-soft);
+  color: var(--tolii-blue);
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+}

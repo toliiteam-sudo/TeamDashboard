@@ -14,6 +14,11 @@ module.exports = (sequelize) =>
         allowNull: false,
         field: 'user_id',
       },
+      actorId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        field: 'actor_id',
+      },
       category: {
         type: DataTypes.ENUM(
           'Assignment',
@@ -22,7 +27,11 @@ module.exports = (sequelize) =>
           'Deadline approaching',
           'Overdue',
           'APK release',
-          'QA verification failed'
+          'QA verification failed',
+          'Ticket created',
+          'Mention',
+          'Due date',
+          'Ticket deleted'
         ),
         allowNull: false,
         defaultValue: 'Assignment',

@@ -1,0 +1,65 @@
+.tolii-help-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tolii-help-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tolii-help-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+}
+
+.tolii-help-card__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--tolii-muted);
+}
+
+.tolii-help-callout {
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--tolii-soft);
+  color: var(--tolii-blue);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tolii-help-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--tolii-ink);
+}
+
+.tolii-help-badges-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.tolii-help-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--tolii-ink);
+}
+
+@media (max-width: 900px) {
+  .tolii-help-grid {
+    grid-template-columns: 1fr;
+  }
+}
