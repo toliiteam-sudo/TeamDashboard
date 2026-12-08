@@ -416,9 +416,152 @@ const getTickets = async (req, res, next) => {
   }
 };
 
+const loadTicketDetailById = async (ticketId) => {
+  try {
+    return await Ticket.findByPk(ticketId, {
+      include: TICKET_INCLUDE_DETAIL,
+    });
+  } catch (err) {
+    console.error(`[ticketDetail] Detail query failed for ticket ${ticketId}: ${err.message}`);
+    const base = await Ticket.findByPk(ticketId, {
+      include: TICKET_INCLUDE_LIST,
+    });
+    if (!base) return null;
+
+    const safeLoad = async (label, fn, fallback = []) => {
+      try {
+        return await fn();
+      } catch (subErr) {
+        console.error(`[ticketDetail] ${label} query failed for ticket ${ticketId}: ${subErr.message}`);
+        return fallback;
+      }
+    };
+
+    const [comments, activityHistory, children, outgoingLinks, incomingLinks] = await Promise.all([
+      safeLoad('comments', () =>
+        TicketComment.findAll({
+          where: { ticketId: base.id },
+          include: [
+            { model: User, as: 'author' },
+            { model: TicketAttachment, as: 'attachments' },
+          ],
+        })
+      ),
+      safeLoad('activityHistory', () =>
+        TicketActivityHistory.findAll({ where: { ticketId: base.id } })
+      ),
+      safeLoad('children', () =>
+        Ticket.findAll({
+          where: { parentId: base.id },
+          attributes: [
+            'id',
+            'ticketId',
+            'sequenceNumber',
+            'title',
+            'type',
+            'priority',
+            'status',
+            'module',
+            'deadline',
+            'parentId',
+          ],
+          include: [
+            {
+              model: TicketAssignee,
+              as: 'assigneeLinks',
+              include: [{ model: User, as: 'user' }],
+            },
+          ],
+        })
+      ),
+      safeLoad('outgoingLinks', () =>
+        TicketLink.findAll({
+          where: { sourceTicketId: base.id },
+          include: [
+            {
+              model: Ticket,
+              as: 'targetTicket',
+              attributes: [
+                'id',
+                'ticketId',
+                'sequenceNumber',
+                'title',
+                'type',
+                'priority',
+                'status',
+                'module',
+                'deadline',
+                'parentId',
+              ],
+            },
+          ],
+        })
+      ),
+      safeLoad('incomingLinks', () =>
+        TicketLink.findAll({
+          where: { targetTicketId: base.id },
+          include: [
+            {
+              model: Ticket,
+              as: 'sourceTicket',
+              attributes: [
+                'id',
+                'ticketId',
+                'sequenceNumber',
+                'title',
+                'type',
+                'priority',
+                'status',
+                'module',
+                'deadline',
+                'parentId',
+              ],
+            },
+          ],
+        })
+      ),
+    ]);
+
+    base.setDataValue('comments', comments);
+    base.comments = comments;
+    base.setDataValue('activityHistory', activityHistory);
+    base.activityHistory = activityHistory;
+    base.setDataValue('children', children);
+    base.children = children;
+    base.setDataValue('outgoingLinks', outgoingLinks);
+    base.outgoingLinks = outgoingLinks;
+    base.setDataValue('incomingLinks', incomingLinks);
+    base.incomingLinks = incomingLinks;
+    return base;
+  }
+};
+
 const getTicketById = async (req, res, next) => {
   try {
-    const ticket = await findTicketByParam(req.params.id, TICKET_INCLUDE_DETAIL);
+    const raw = String(req.params.id || '').trim();
+    if (!raw) {
+      return res.status(404).json({ message: 'Ticket not found.' });
+    }
+
+    let baseId = null;
+    if (raw.toUpperCase().startsWith('TOLII-')) {
+      const found = await Ticket.findOne({
+        where: { ticketId: raw.toUpperCase() },
+        attributes: ['id'],
+      });
+      baseId = found?.id || null;
+    } else {
+      const numId = Number(raw);
+      if (Number.isInteger(numId) && numId > 0) {
+        baseId = numId;
+      }
+    }
+
+    if (!baseId) {
+      return res.status(404).json({ message: 'Ticket not found.' });
+    }
+
+    const ticket = await loadTicketDetailById(baseId);
     if (!ticket) {
       return res.status(404).json({ message: 'Ticket not found.' });
     }
@@ -652,9 +795,13 @@ const createTicket = async (req, res, next) => {
       return ticket.id;
     });
 
-    const populated = await Ticket.findByPk(createdTicketId, {
-      include: TICKET_INCLUDE_DETAIL,
-    });
+    let populated = null;
+    try {
+      populated = await loadTicketDetailById(createdTicketId);
+    } catch (popErr) {
+      console.error(`[createTicket] Post-commit load failed for ${createdTicketId}: ${popErr.message}`);
+      populated = await Ticket.findByPk(createdTicketId, { include: TICKET_INCLUDE_LIST });
+    }
     res.status(201).json({ ticket: serializeTicket(populated) });
   } catch (err) {
     await deleteStoredFiles(uploadedFiles).catch(() => {});
@@ -877,9 +1024,7 @@ const updateTicketStatus = async (req, res, next) => {
       return ticket.id;
     });
 
-    const populated = await Ticket.findByPk(updatedId, {
-      include: TICKET_INCLUDE_DETAIL,
-    });
+    const populated = await loadTicketDetailById(updatedId);
     res.json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);
@@ -1091,9 +1236,7 @@ const updateTicket = async (req, res, next) => {
       return ticket.id;
     });
 
-    const populated = await Ticket.findByPk(updatedId, {
-      include: TICKET_INCLUDE_DETAIL,
-    });
+    const populated = await loadTicketDetailById(updatedId);
     res.json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);
@@ -1189,9 +1332,7 @@ const addComment = async (req, res, next) => {
       return ticket.id;
     });
 
-    const populated = await Ticket.findByPk(ticketId, {
-      include: TICKET_INCLUDE_DETAIL,
-    });
+    const populated = await loadTicketDetailById(ticketId);
     res.status(201).json({ ticket: serializeTicket(populated) });
   } catch (err) {
     await deleteStoredFiles(uploadedFiles).catch(() => {});
@@ -1256,9 +1397,7 @@ const addAttachments = async (req, res, next) => {
       return ticket.id;
     });
 
-    const populated = await Ticket.findByPk(ticketId, {
-      include: TICKET_INCLUDE_DETAIL,
-    });
+    const populated = await loadTicketDetailById(ticketId);
     res.status(201).json({ ticket: serializeTicket(populated) });
   } catch (err) {
     await deleteStoredFiles(uploadedFiles).catch(() => {});
@@ -1373,9 +1512,7 @@ const addTicketLink = async (req, res, next) => {
       return source.id;
     });
 
-    const populated = await Ticket.findByPk(updatedId, {
-      include: TICKET_INCLUDE_DETAIL,
-    });
+    const populated = await loadTicketDetailById(updatedId);
     res.status(201).json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);
@@ -1421,9 +1558,7 @@ const removeTicketLink = async (req, res, next) => {
       return ticket.id;
     });
 
-    const populated = await Ticket.findByPk(updatedId, {
-      include: TICKET_INCLUDE_DETAIL,
-    });
+    const populated = await loadTicketDetailById(updatedId);
     res.json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);
