@@ -4,6 +4,7 @@
   "description": "TOLII Team Workspace Express + MySQL Backend",
   "main": "src/server.js",
   "scripts": {
+    "build": "npm install --omit=dev && npm install --include=dev --prefix ../frontend && npm run build --prefix ../frontend",
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "db:migrate": "sequelize-cli db:migrate",
@@ -20,9 +21,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
     "mysql2": "^3.26.1",
-    "sequelize": "^6.37.8"
-  },
-  "devDependencies": {
+    "sequelize": "^6.37.8",
     "sequelize-cli": "^6.6.5"
   }
 }

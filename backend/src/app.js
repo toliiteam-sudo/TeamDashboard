@@ -88,7 +88,8 @@ app.use('/api', (_req, res) => {
 
 const frontendDist = path.join(__dirname, '..', '..', 'frontend', 'dist');
 const shouldServeFrontend =
-  (process.env.SERVE_FRONTEND === 'true' || process.env.NODE_ENV === 'production') &&
+  (process.env.SERVE_FRONTEND === 'true' ||
+    (process.env.NODE_ENV === 'production' && process.env.SERVE_FRONTEND !== 'false')) &&
   fs.existsSync(path.join(frontendDist, 'index.html'));
 
 if (shouldServeFrontend) {

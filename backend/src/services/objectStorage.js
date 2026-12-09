@@ -8,7 +8,11 @@ const {
   DeleteObjectCommand,
 } = require('@aws-sdk/client-s3');
 
-const uploadsDir = path.resolve(__dirname, '..', '..', 'uploads');
+const defaultUploadsDir = path.resolve(__dirname, '..', '..', 'uploads');
+const uploadsDir =
+  process.env.UPLOAD_DIR && process.env.UPLOAD_DIR.trim()
+    ? path.resolve(process.env.UPLOAD_DIR.trim())
+    : defaultUploadsDir;
 
 const CONTENT_TYPES = {
   '.png': 'image/png',

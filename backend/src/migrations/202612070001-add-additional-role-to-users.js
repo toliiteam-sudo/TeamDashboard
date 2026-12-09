@@ -36,6 +36,14 @@ module.exports = {
 
     // 2. Run all user verification and updates inside an atomic DML transaction.
     await queryInterface.sequelize.transaction(async (transaction) => {
+      const [countRow] = await queryInterface.sequelize.query(
+        'SELECT COUNT(*) AS cnt FROM users',
+        { type: QueryTypes.SELECT, transaction }
+      );
+      if (Number(countRow?.cnt || 0) === 0) {
+        return;
+      }
+
       for (const target of TARGET_ROLE_UPDATES) {
         const matches = await queryInterface.sequelize.query(
           'SELECT id, name, email, role, additional_role FROM users WHERE LOWER(TRIM(email)) = :email',
