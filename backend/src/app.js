@@ -86,16 +86,20 @@ app.use('/api', (_req, res) => {
   res.status(404).json({ message: 'API route not found.' });
 });
 
+const backendPublic = path.join(__dirname, '..', 'public');
 const frontendDist = path.join(__dirname, '..', '..', 'frontend', 'dist');
+const staticFrontendDir = fs.existsSync(path.join(backendPublic, 'index.html'))
+  ? backendPublic
+  : frontendDist;
 const shouldServeFrontend =
   (process.env.SERVE_FRONTEND === 'true' ||
     (process.env.NODE_ENV === 'production' && process.env.SERVE_FRONTEND !== 'false')) &&
-  fs.existsSync(path.join(frontendDist, 'index.html'));
+  fs.existsSync(path.join(staticFrontendDir, 'index.html'));
 
 if (shouldServeFrontend) {
-  app.use(express.static(frontendDist));
+  app.use(express.static(staticFrontendDir));
   app.get('*', (_req, res) => {
-    res.sendFile(path.join(frontendDist, 'index.html'));
+    res.sendFile(path.join(staticFrontendDir, 'index.html'));
   });
 }
 
