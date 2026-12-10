@@ -1,22 +1,24 @@
-# Environment & secrets
+# Environment & secrets (single root .env plus any legacy subfolder .env files)
 .env
 .env.*
 !.env.example
 backend/.env
 backend/.env.*
-!backend/.env.example
+frontend/.env
+frontend/.env.*
 
-# Firebase Admin credentials
+# Certificates & keys
 serviceAccountKey.json
 backend/serviceAccountKey.json
 *firebase-adminsdk*.json
 *.pem
 *.key
 
-# Local MongoDB backup & uploads
+# Local backups, uploads & archives
 backend/.mongodb-data/
 backend/backups/
 backend/uploads/
+*.zip
 
 # Dependencies & build output
 node_modules/

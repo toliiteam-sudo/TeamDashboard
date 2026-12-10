@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('./loadEnv');
 const { buildSslOptions } = require('./sequelize');
 
 const sslOptions = buildSslOptions();

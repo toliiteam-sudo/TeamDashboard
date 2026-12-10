@@ -6,6 +6,7 @@
   "scripts": {
     "build": "npm install --include=dev --prefix frontend && npm install --omit=dev --prefix backend && npm run build --prefix frontend",
     "start": "npm start --prefix backend",
+    "test": "npm test --prefix backend && npm test --prefix frontend",
     "db:migrate": "npm run db:migrate --prefix backend",
     "db:migrate:status": "npm run db:migrate:status --prefix backend",
     "db:seed": "npm run db:seed --prefix backend"

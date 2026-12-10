@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('../config/loadEnv');
 const fs = require('fs');
 const path = require('path');
 const { PutObjectCommand } = require('@aws-sdk/client-s3');
