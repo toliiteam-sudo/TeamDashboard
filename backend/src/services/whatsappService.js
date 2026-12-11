@@ -51,6 +51,7 @@ class WhatsappService {
     this.manualDisconnect = false;
     this.onConnectedHandlers = new Set();
     this.testTransport = null;
+    this.groupMetaCache = new Map();
   }
 
   isEnabledByEnv() {
@@ -434,6 +435,75 @@ class WhatsappService {
     return groups;
   }
 
+  async getCachedGroupMetadata(groupJid) {
+    const cached = this.groupMetaCache.get(groupJid);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.meta;
+    }
+    if (!this.sock || typeof this.sock.groupMetadata !== 'function') {
+      return null;
+    }
+    const meta = await this.sock.groupMetadata(groupJid);
+    if (meta) {
+      this.groupMetaCache.set(groupJid, {
+        meta,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      });
+    }
+    return meta;
+  }
+
+  /**
+   * Maps phone-based JIDs (`91...@s.whatsapp.net`) to the group's participant `@lid`
+   * when `addressingMode === 'lid'` so WhatsApp renders a real blue clickable @tag.
+   */
+  async resolveGroupMentions(groupJid, text, mentions = [], groupMetaOverride = null) {
+    const cleanMentions = Array.isArray(mentions)
+      ? [...new Set(mentions.map((j) => String(j || '').trim()).filter(Boolean))]
+      : [];
+
+    if (cleanMentions.length === 0) {
+      return { text, mentions: [] };
+    }
+
+    try {
+      const meta = groupMetaOverride || (await this.getCachedGroupMetadata(groupJid));
+      if (!meta || meta.addressingMode !== 'lid' || !Array.isArray(meta.participants)) {
+        return { text, mentions: cleanMentions };
+      }
+
+      const pnToLid = new Map();
+      for (const p of meta.participants) {
+        const pnDigits = String(p?.phoneNumber || '').split('@')[0];
+        const idStr = String(p?.id || '');
+        const idPart = idStr.split('@')[0];
+        if (pnDigits && idStr && idPart) {
+          pnToLid.set(pnDigits, { jid: idStr, idPart });
+        }
+      }
+
+      let resolvedText = text;
+      const resolvedMentions = [];
+      for (const jid of cleanMentions) {
+        const digits = jid.split('@')[0];
+        const mapped = pnToLid.get(digits);
+        if (mapped) {
+          resolvedText = resolvedText.split(`@${digits}`).join(`@${mapped.idPart}`);
+          resolvedMentions.push(mapped.jid);
+        } else {
+          resolvedMentions.push(jid);
+        }
+      }
+
+      return {
+        text: resolvedText,
+        mentions: [...new Set(resolvedMentions)],
+      };
+    } catch {
+      return { text, mentions: cleanMentions };
+    }
+  }
+
   async sendGroupMessage(groupJid, text, mentions = []) {
     const cleanJid = String(groupJid || '').trim();
     if (!cleanJid || !cleanJid.endsWith('@g.us')) {
@@ -461,8 +531,11 @@ class WhatsappService {
       throw new Error(`WhatsApp socket is ${this.connectionStatus}.`);
     }
 
+    const resolved = await this.resolveGroupMentions(cleanJid, body, cleanMentions);
     const payload =
-      cleanMentions.length > 0 ? { text: body, mentions: cleanMentions } : { text: body };
+      resolved.mentions.length > 0
+        ? { text: resolved.text, mentions: resolved.mentions }
+        : { text: resolved.text };
     const sent = await this.sock.sendMessage(cleanJid, payload);
     return sent?.key?.id || '';
   }

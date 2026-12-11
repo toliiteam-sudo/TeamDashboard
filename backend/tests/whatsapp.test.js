@@ -403,7 +403,7 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
   assert.equal(publishRes.status, 200);
   await processPendingOutbox();
   assert.equal(sentMessages.length, 1);
-  assert.ok(sentMessages[0].text.includes('DRAFT PUBLISHED'));
+  assert.ok(sentMessages[0].text.includes('Draft Published'));
   assert.ok(sentMessages[0].text.includes(draftTicket.ticketId));
 
   // 3. Create Epic + Child Subtask -> triggers NEW EPIC CREATED & NEW SUBTASK CREATED
@@ -440,8 +440,8 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
 
   await processPendingOutbox();
   assert.equal(sentMessages.length, 3);
-  assert.ok(sentMessages[1].text.includes('NEW EPIC CREATED'));
-  assert.ok(sentMessages[2].text.includes('NEW SUBTASK CREATED'));
+  assert.ok(sentMessages[1].text.includes('New Epic Created'));
+  assert.ok(sentMessages[2].text.includes('New Subtask Created'));
   assert.ok(sentMessages[2].text.includes(epic.ticketId));
   assert.ok(sentMessages[2].text.includes('@919876543210'));
   assert.deepEqual(sentMessages[2].mentions, ['919876543210@s.whatsapp.net']);
@@ -487,10 +487,10 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
 
   await processPendingOutbox();
   assert.equal(sentMessages.length, 7);
-  assert.ok(sentMessages[3].text.includes('TICKET IN PROGRESS'));
-  assert.ok(sentMessages[4].text.includes('TICKET COMPLETED'));
-  assert.ok(sentMessages[5].text.includes('QA VERIFIED'));
-  assert.ok(sentMessages[6].text.includes('QA RETURNED TO DEVELOPMENT'));
+  assert.ok(sentMessages[3].text.includes('Work Started'));
+  assert.ok(sentMessages[4].text.includes('Ready for QA'));
+  assert.ok(sentMessages[5].text.includes('QA Verified'));
+  assert.ok(sentMessages[6].text.includes('Returned to Development'));
 
   // 5. Reassign (multi-assignee) + field updates (priority + deadline)
   const updateRes = await fetch(`${baseUrl}/api/tickets/${subtask.ticketId}`, {
@@ -518,11 +518,11 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
 
   await processPendingOutbox();
   assert.equal(sentMessages.length, 9);
-  assert.ok(sentMessages[7].text.includes('TICKET REASSIGNED'));
+  assert.ok(sentMessages[7].text.includes('Ticket Reassigned'));
   assert.ok(sentMessages[7].text.includes('@919876543210'));
   assert.ok(sentMessages[7].text.includes(`@${testerUser.name}`));
   assert.deepEqual(sentMessages[7].mentions, ['919876543210@s.whatsapp.net']);
-  assert.ok(sentMessages[8].text.includes('TICKET UPDATED'));
+  assert.ok(sentMessages[8].text.includes('Ticket Updated'));
   assert.ok(sentMessages[8].text.includes('Priority: CRITICAL -> HIGH'));
 
   // 6. Comment with @mention
@@ -535,7 +535,7 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
   assert.equal(commentRes.status, 201);
   await processPendingOutbox();
   assert.equal(sentMessages.length, 10);
-  assert.ok(sentMessages[9].text.includes('NEW COMMENT & MENTION'));
+  assert.ok(sentMessages[9].text.includes('New Comment & Mention'));
   assert.ok(sentMessages[9].text.includes(testerUser.name));
 
   // 7. Standalone attachment upload
@@ -553,7 +553,7 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
   }
   await processPendingOutbox();
   assert.equal(sentMessages.length, 11);
-  assert.ok(sentMessages[10].text.includes('ATTACHMENTS ADDED'));
+  assert.ok(sentMessages[10].text.includes('Attachments Added'));
   assert.ok(sentMessages[10].text.includes('trace.log'));
 
   // 8. Link add & remove
@@ -574,8 +574,8 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
 
   await processPendingOutbox();
   assert.equal(sentMessages.length, 13);
-  assert.ok(sentMessages[11].text.includes('TICKET LINK ADDED'));
-  assert.ok(sentMessages[12].text.includes('TICKET LINK REMOVED'));
+  assert.ok(sentMessages[11].text.includes('Ticket Linked'));
+  assert.ok(sentMessages[12].text.includes('Ticket Link Removed'));
 
   // 9. APK Release Published
   const releaseRes = await fetch(`${baseUrl}/api/releases`, {
@@ -597,7 +597,7 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
   createdReleaseIds.push(rel.id);
   await processPendingOutbox();
   assert.equal(sentMessages.length, 14);
-  assert.ok(sentMessages[13].text.includes('NEW APK RELEASE PUBLISHED'));
+  assert.ok(sentMessages[13].text.includes('New APK Release'));
   assert.ok(sentMessages[13].text.includes('v2.9.9'));
 
   // 10. Non-draft ticket deletion
@@ -608,7 +608,7 @@ test('Full Jira-style ticket & release workflow sends non-duplicated WhatsApp gr
   assert.equal(delRes.status, 200);
   await processPendingOutbox();
   assert.equal(sentMessages.length, 15);
-  assert.ok(sentMessages[14].text.includes('TICKET DELETED'));
+  assert.ok(sentMessages[14].text.includes('Ticket Deleted'));
 });
 
 test('Outbox idempotency prevents duplicate sends and socket disconnect does not break APIs', async () => {
@@ -684,4 +684,19 @@ test('Outbox idempotency prevents duplicate sends and socket disconnect does not
   const afterRecovery = await WhatsappOutbox.findByPk(first.id);
   assert.equal(afterRecovery.status, 'sent');
   assert.ok(sentMessages.length > countBefore);
+
+  // Verify LID group mention resolution converts PN JIDs to participant @lid JIDs
+  const lidResolved = await whatsappService.resolveGroupMentions(
+    TARGET_GROUP_JID,
+    'Assignee: @919876543210',
+    ['919876543210@s.whatsapp.net'],
+    {
+      addressingMode: 'lid',
+      participants: [
+        { id: '250770356211827@lid', phoneNumber: '919876543210@s.whatsapp.net' },
+      ],
+    }
+  );
+  assert.equal(lidResolved.text, 'Assignee: @250770356211827');
+  assert.deepEqual(lidResolved.mentions, ['250770356211827@lid']);
 });
