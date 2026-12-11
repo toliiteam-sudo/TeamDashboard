@@ -16,26 +16,70 @@ const SECTIONS = [
   { key: 'workspace', label: 'Workspace Settings' },
   { key: 'permissions', label: 'Team and Permissions' },
   { key: 'notifications', label: 'Notification Preferences' },
+  { key: 'whatsapp', label: 'WhatsApp Automation', adminOnly: true },
   { key: 'system', label: 'System Information' },
+];
+
+const WA_EVENT_TOGGLES = [
+  { key: 'created', label: 'New tickets & published drafts (Epic, Story, Task, Subtask, Bug)' },
+  { key: 'status', label: 'Status transitions (TODO, IN PROGRESS, DONE, VERIFIED & QA returns)' },
+  { key: 'assigned', label: 'Assignments & reassignments (single or multiple developers)' },
+  { key: 'updated', label: 'Important field updates (priority, deadline, title, description, module)' },
+  { key: 'comments', label: 'Comments & @mentions' },
+  { key: 'attachments', label: 'Standalone file attachments added' },
+  { key: 'links', label: 'Ticket relationships added or removed' },
+  { key: 'deleted', label: 'Non-draft ticket deletions' },
+  { key: 'releases', label: 'APK release published' },
+  { key: 'releaseArchived', label: 'APK release archived' },
+  { key: 'teamChanges', label: 'Team invites & role permission updates' },
 ];
 
 const TONES = ['green', 'blue', 'purple'];
 
+function ToggleSwitch({
+  checked,
+  onChange,
+  disabled = false,
+  label,
+  onText = 'ON',
+  offText = 'OFF',
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={Boolean(checked)}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={`tolii-switch ${checked ? 'tolii-switch--on' : 'tolii-switch--off'}`}
+    >
+      <span className="tolii-switch__track">
+        <span className="tolii-switch__thumb" />
+      </span>
+      <span className="tolii-switch__text">{checked ? onText : offText}</span>
+    </button>
+  );
+}
+
 export function SettingsPage() {
   const { user, updateCurrentUser } = useAuth();
 
+  const isAdmin = hasRole(user, 'Administrator');
   const [activeSection, setActiveSection] = useState('profile');
   const sectionRefs = {
     profile: useRef(null),
     workspace: useRef(null),
     permissions: useRef(null),
     notifications: useRef(null),
+    whatsapp: useRef(null),
     system: useRef(null),
   };
 
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [avatarTone, setAvatarTone] = useState(user?.avatarTone || 'green');
+  const [whatsappPhone, setWhatsappPhone] = useState(user?.whatsappPhone || '');
 
   const [workspaceName, setWorkspaceName] = useState('TOLII Team Workspace');
   const [defaultPriority, setDefaultPriority] = useState('Medium');
@@ -58,6 +102,34 @@ export function SettingsPage() {
   const [permModalUser, setPermModalUser] = useState(null);
   const [permRole, setPermRole] = useState('Tester');
   const [permAdditionalRole, setPermAdditionalRole] = useState('');
+  const [permWhatsappPhone, setPermWhatsappPhone] = useState('');
+
+  const [waState, setWaState] = useState({
+    loading: false,
+    connecting: false,
+    fetchingGroups: false,
+    testing: false,
+    savingConfig: false,
+    runtime: null,
+    settings: null,
+    outbox: null,
+    groups: [],
+    draftGroupJid: '',
+    draftGroupName: '',
+    draftEvents: {
+      created: true,
+      status: true,
+      assigned: true,
+      updated: true,
+      comments: true,
+      attachments: true,
+      links: true,
+      deleted: true,
+      releases: true,
+      releaseArchived: false,
+      teamChanges: false,
+    },
+  });
 
   const loadSettingsData = useCallback(async () => {
     try {
@@ -80,15 +152,63 @@ export function SettingsPage() {
     }
   }, []);
 
+  const loadWhatsappStatus = useCallback(async ({ silent = false } = {}) => {
+    if (!isAdmin) return;
+    if (!silent) {
+      setWaState((prev) => ({ ...prev, loading: true }));
+    }
+    try {
+      const data = await api.getWhatsappStatus();
+      setWaState((prev) => {
+        const savedJid = data.settings?.selectedGroupJid || '';
+        const savedName = data.settings?.selectedGroupName || '';
+        const keepDraftSelection =
+          prev.draftGroupJid && prev.groups.some((g) => g.jid === prev.draftGroupJid);
+        return {
+          ...prev,
+          loading: false,
+          runtime: data.runtime || null,
+          settings: data.settings || null,
+          outbox: data.outbox || null,
+          draftGroupJid: keepDraftSelection ? prev.draftGroupJid : savedJid,
+          draftGroupName: keepDraftSelection ? prev.draftGroupName : savedName,
+          draftEvents: data.settings?.eventPreferences || prev.draftEvents,
+        };
+      });
+    } catch (err) {
+      if (!silent) {
+        setWaState((prev) => ({ ...prev, loading: false }));
+        setError(err.message || 'Could not load WhatsApp automation status.');
+      }
+    }
+  }, [isAdmin]);
+
   useEffect(() => {
     loadSettingsData();
   }, [loadSettingsData]);
+
+  useEffect(() => {
+    loadWhatsappStatus();
+  }, [loadWhatsappStatus]);
+
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    const status = waState.runtime?.connectionStatus;
+    if (status !== 'connecting' && status !== 'qr_ready' && status !== 'reconnecting') {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      loadWhatsappStatus({ silent: true });
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [isAdmin, waState.runtime?.connectionStatus, loadWhatsappStatus]);
 
   useEffect(() => {
     if (!user) return;
     setName(user.name || '');
     setEmail(user.email || '');
     setAvatarTone(user.avatarTone || 'green');
+    setWhatsappPhone(user.whatsappPhone || '');
   }, [user]);
 
   const scrollToSection = (key) => {
@@ -106,7 +226,7 @@ export function SettingsPage() {
     setError('');
     setNotice('');
     try {
-      const profileRes = await api.updateProfile({ name, email, avatarTone });
+      const profileRes = await api.updateProfile({ name, email, avatarTone, whatsappPhone });
       updateCurrentUser(profileRes.user);
 
       if (hasRole(user, 'Administrator')) {
@@ -149,7 +269,8 @@ export function SettingsPage() {
       const res = await api.updateMemberRole(
         permModalUser._id,
         permRole,
-        permAdditionalRole || null
+        permAdditionalRole || null,
+        permWhatsappPhone
       );
       if (res?.user && String(permModalUser._id) === String(user?._id)) {
         updateCurrentUser(res.user);
@@ -164,6 +285,161 @@ export function SettingsPage() {
 
   const togglePref = (key) => {
     setNotifPrefs((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleConnectWhatsapp = async () => {
+    setError('');
+    setNotice('');
+    setWaState((prev) => ({ ...prev, connecting: true }));
+    try {
+      const data = await api.connectWhatsapp();
+      setWaState((prev) => ({
+        ...prev,
+        connecting: false,
+        runtime: data.runtime || null,
+        settings: data.settings || prev.settings,
+      }));
+      await loadWhatsappStatus({ silent: true });
+    } catch (err) {
+      setWaState((prev) => ({ ...prev, connecting: false }));
+      setError(err.message || 'Could not start WhatsApp connection.');
+    }
+  };
+
+  const handleDisconnectWhatsapp = async () => {
+    setError('');
+    setNotice('');
+    setWaState((prev) => ({ ...prev, connecting: true }));
+    try {
+      const data = await api.disconnectWhatsapp();
+      setWaState((prev) => ({
+        ...prev,
+        connecting: false,
+        runtime: data.runtime || null,
+        settings: data.settings || prev.settings,
+        groups: [],
+      }));
+      setNotice('WhatsApp disconnected and session cleared.');
+    } catch (err) {
+      setWaState((prev) => ({ ...prev, connecting: false }));
+      setError(err.message || 'Could not disconnect WhatsApp.');
+    }
+  };
+
+  const handleFetchWhatsappGroups = async () => {
+    setError('');
+    setNotice('');
+    setWaState((prev) => ({ ...prev, fetchingGroups: true }));
+    try {
+      const data = await api.getWhatsappGroups();
+      const fetchedGroups = data.groups || [];
+      setWaState((prev) => {
+        const matchedSaved = fetchedGroups.find((g) => g.jid === prev.draftGroupJid);
+        const exactDefault = fetchedGroups.find(
+          (g) => g.subject === 'Tolii dashboard updates 🖥️'
+        );
+        const nextJid = matchedSaved?.jid || prev.draftGroupJid || exactDefault?.jid || '';
+        const nextName =
+          matchedSaved?.subject ||
+          prev.draftGroupName ||
+          exactDefault?.subject ||
+          '';
+        return {
+          ...prev,
+          fetchingGroups: false,
+          groups: fetchedGroups,
+          draftGroupJid: nextJid,
+          draftGroupName: nextName,
+        };
+      });
+      setNotice(`Loaded ${fetchedGroups.length} WhatsApp group(s). Select your target group and save.`);
+    } catch (err) {
+      setWaState((prev) => ({ ...prev, fetchingGroups: false }));
+      setError(err.message || 'Could not load WhatsApp groups.');
+    }
+  };
+
+  const handleSelectWhatsappGroup = (jid) => {
+    const matched = waState.groups.find((g) => g.jid === jid);
+    setWaState((prev) => ({
+      ...prev,
+      draftGroupJid: jid,
+      draftGroupName: matched ? matched.subject : prev.draftGroupName,
+    }));
+  };
+
+  const handleSaveWhatsappConfig = async (overrides = {}) => {
+    setError('');
+    setNotice('');
+    setWaState((prev) => ({ ...prev, savingConfig: true }));
+    try {
+      const payload = {
+        selectedGroupJid:
+          overrides.selectedGroupJid !== undefined
+            ? overrides.selectedGroupJid
+            : waState.draftGroupJid,
+        selectedGroupName:
+          overrides.selectedGroupName !== undefined
+            ? overrides.selectedGroupName
+            : waState.draftGroupName,
+        eventPreferences:
+          overrides.eventPreferences !== undefined
+            ? overrides.eventPreferences
+            : waState.draftEvents,
+        ...(overrides.isEnabled !== undefined ? { isEnabled: overrides.isEnabled } : {}),
+      };
+      const data = await api.updateWhatsappConfig(payload);
+      setWaState((prev) => ({
+        ...prev,
+        savingConfig: false,
+        settings: data.settings || prev.settings,
+        runtime: data.runtime || prev.runtime,
+        draftGroupJid: data.settings?.selectedGroupJid || '',
+        draftGroupName: data.settings?.selectedGroupName || '',
+        draftEvents: data.settings?.eventPreferences || prev.draftEvents,
+      }));
+      setNotice('WhatsApp configuration saved.');
+    } catch (err) {
+      setWaState((prev) => ({ ...prev, savingConfig: false }));
+      setError(err.message || 'Failed to update WhatsApp configuration.');
+    }
+  };
+
+  const handleSendWhatsappTest = async () => {
+    setError('');
+    setNotice('');
+    setWaState((prev) => ({ ...prev, testing: true }));
+    try {
+      const data = await api.sendWhatsappTest({
+        groupJid: waState.draftGroupJid,
+        groupName: waState.draftGroupName,
+      });
+      setWaState((prev) => ({
+        ...prev,
+        testing: false,
+        settings: data.settings || prev.settings,
+      }));
+      setNotice(data.message || 'Test message sent! You can now enable automatic notifications.');
+    } catch (err) {
+      setWaState((prev) => ({ ...prev, testing: false }));
+      setError(err.message || 'Could not send test message.');
+    }
+  };
+
+  const handleToggleWhatsappEnabled = async () => {
+    const currentlyEnabled = Boolean(waState.settings?.isEnabled);
+    await handleSaveWhatsappConfig({ isEnabled: !currentlyEnabled });
+  };
+
+  const handleRetryOutbox = async (id) => {
+    setError('');
+    try {
+      await api.retryWhatsappOutbox(id);
+      setNotice('Notification queued for retry.');
+      await loadWhatsappStatus({ silent: true });
+    } catch (err) {
+      setError(err.message || 'Could not retry notification.');
+    }
   };
 
   return (
@@ -193,7 +469,7 @@ export function SettingsPage() {
       <div className="tolii-settings-grid">
         {/* Left Section Nav */}
         <Card padding="none" className="tolii-settings-nav">
-          {SECTIONS.map((sec) => (
+          {SECTIONS.filter((sec) => !sec.adminOnly || isAdmin).map((sec) => (
             <button
               key={sec.key}
               type="button"
@@ -245,6 +521,13 @@ export function SettingsPage() {
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
+
+            <Input
+              label="WhatsApp Number (for @mentions in group updates)"
+              placeholder="Include country code, e.g. 919876543210"
+              value={whatsappPhone}
+              onChange={(e) => setWhatsappPhone(e.target.value)}
+            />
 
             <div>
               <Button
@@ -316,6 +599,7 @@ export function SettingsPage() {
                         ? `${m.displayRole || 'Team Member / Tester'} · Authorized tester`
                         : `${m.displayRole || 'Team Member / Developer'} · Development access`}
                       {m.additionalRole ? ` + ${m.additionalRole}` : ''}
+                      {m.whatsappPhone ? ` · WA: +${m.whatsappPhone}` : ''}
                     </span>
                   </div>
                   <Button
@@ -326,6 +610,7 @@ export function SettingsPage() {
                       setPermModalUser(m);
                       setPermRole(m.role);
                       setPermAdditionalRole(m.additionalRole || '');
+                      setPermWhatsappPhone(m.whatsappPhone || '');
                     }}
                   >
                     Edit permissions
@@ -388,7 +673,287 @@ export function SettingsPage() {
             </div>
           </Card>
 
-          {/* 5. System Information */}
+          {/* 5. Admin-Only WhatsApp Group Automation */}
+          {isAdmin && (
+            <Card className="tolii-settings-card" ref={sectionRefs.whatsapp}>
+              <div className="tolii-wa-header">
+                <div>
+                  <h2 className="tolii-settings-card__title">WhatsApp Group Automation</h2>
+                  <p className="tolii-settings-card__sub">
+                    Administrator only · Link a dedicated WhatsApp device via QR and send task updates to your designated group.
+                  </p>
+                </div>
+                <span
+                  className={`tolii-wa-badge ${
+                    waState.runtime?.isConnected
+                      ? 'tolii-wa-badge--connected'
+                      : waState.runtime?.connectionStatus === 'qr_ready'
+                      ? 'tolii-wa-badge--qr'
+                      : 'tolii-wa-badge--offline'
+                  }`}
+                >
+                  {waState.runtime?.isConnected
+                    ? `Connected${waState.runtime?.connectedPhone ? ` · +${waState.runtime.connectedPhone}` : ''}`
+                    : waState.runtime?.connectionStatus || 'disconnected'}
+                </span>
+              </div>
+
+              {waState.runtime?.lastError && (
+                <div className="tolii-wa-alert">{waState.runtime.lastError}</div>
+              )}
+
+              {/* Step 1: Device Link / QR */}
+              <div className="tolii-wa-block">
+                <div className="tolii-wa-step-title">Step 1 · Link Dedicated WhatsApp Number</div>
+                <div className="tolii-wa-actions">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={waState.connecting}
+                    onClick={handleConnectWhatsapp}
+                  >
+                    {waState.runtime?.isConnected ? 'Reconnect / Refresh' : 'Connect & Generate QR'}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={waState.loading}
+                    onClick={() => loadWhatsappStatus()}
+                  >
+                    Refresh Status
+                  </Button>
+                  {(waState.runtime?.isConnected ||
+                    waState.runtime?.connectionStatus === 'qr_ready' ||
+                    waState.runtime?.connectionStatus === 'reconnecting') && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleDisconnectWhatsapp}
+                    >
+                      Disconnect & Clear Session
+                    </Button>
+                  )}
+                </div>
+
+                {waState.runtime?.qrDataUrl && !waState.runtime?.isConnected && (
+                  <div className="tolii-wa-qr-box">
+                    <img
+                      src={waState.runtime.qrDataUrl}
+                      alt="WhatsApp Linked Devices QR Code"
+                      className="tolii-wa-qr-img"
+                    />
+                    <div className="tolii-wa-qr-hint">
+                      Open WhatsApp on your dedicated phone → <strong>Linked Devices</strong> →{' '}
+                      <strong>Link a Device</strong> → scan this QR code. Status refreshes automatically.
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Step 2 & 3: Fetch Groups, Select, Save & Send Test Message */}
+              <div className="tolii-wa-block">
+                <div className="tolii-wa-step-title">
+                  Step 2 & 3 · Select Existing Group & Verify Test Message
+                </div>
+                <div className="tolii-wa-actions">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={waState.fetchingGroups}
+                    disabled={!waState.runtime?.isConnected}
+                    onClick={handleFetchWhatsappGroups}
+                  >
+                    Fetch WhatsApp Groups
+                  </Button>
+                </div>
+
+                <div className="tolii-wa-group-row">
+                  <Select
+                    label="Target WhatsApp group"
+                    value={waState.draftGroupJid}
+                    onChange={(e) => handleSelectWhatsappGroup(e.target.value)}
+                    options={[
+                      { value: '', label: '-- Select a WhatsApp group --' },
+                      ...(!waState.groups.some((g) => g.jid === waState.draftGroupJid) &&
+                      waState.draftGroupJid
+                        ? [
+                            {
+                              value: waState.draftGroupJid,
+                              label: `${waState.draftGroupName || waState.draftGroupJid} (Saved)`,
+                            },
+                          ]
+                        : []),
+                      ...waState.groups.map((g) => ({
+                        value: g.jid,
+                        label: `${g.subject} (${g.participantCount} members)`,
+                      })),
+                    ]}
+                  />
+                </div>
+
+                <div className="tolii-wa-actions">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={waState.savingConfig}
+                    disabled={!waState.draftGroupJid}
+                    onClick={() => handleSaveWhatsappConfig()}
+                  >
+                    Save Group Selection
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={waState.testing}
+                    disabled={!waState.runtime?.isConnected || !waState.draftGroupJid}
+                    onClick={handleSendWhatsappTest}
+                  >
+                    Send Test Message
+                  </Button>
+                </div>
+
+                <div className="tolii-wa-meta">
+                  <span>
+                    Saved destination:{' '}
+                    <strong>
+                      {waState.settings?.selectedGroupName
+                        ? `${waState.settings.selectedGroupName} (${waState.settings.selectedGroupJid})`
+                        : waState.settings?.selectedGroupJid || 'None selected'}
+                    </strong>
+                  </span>
+                  <span>
+                    Test verification:{' '}
+                    <strong>
+                      {waState.settings?.testVerifiedAt
+                        ? `Verified (${new Date(waState.settings.testVerifiedAt).toLocaleString()})`
+                        : 'Pending — click Send Test Message after selecting group'}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Step 4: Enable Automatic Notifications + Event Toggles */}
+              <div className="tolii-wa-block">
+                <div className="tolii-wa-step-title">
+                  Step 4 · Automatic Notifications & Event Filters
+                </div>
+                <div
+                  className={`tolii-wa-master-toggle ${
+                    waState.settings?.isEnabled
+                      ? 'tolii-wa-master-toggle--on'
+                      : 'tolii-wa-master-toggle--off'
+                  }`}
+                >
+                  <div className="tolii-wa-master-info">
+                    <div className="tolii-wa-master-heading">
+                      <strong>Automatic group notifications</strong>
+                      <span
+                        className={`tolii-wa-state-pill ${
+                          waState.settings?.isEnabled
+                            ? 'tolii-wa-state-pill--on'
+                            : 'tolii-wa-state-pill--off'
+                        }`}
+                      >
+                        {waState.settings?.isEnabled ? 'Currently ON' : 'Currently OFF (Paused)'}
+                      </span>
+                    </div>
+                    <span className="tolii-perm-row__desc">
+                      {waState.settings?.isEnabled
+                        ? `Live updates are actively sending to ${
+                            waState.settings?.selectedGroupName || 'selected group'
+                          }.`
+                        : !waState.settings?.selectedGroupJid || !waState.settings?.testVerifiedAt
+                        ? 'Locked OFF until you save a group and verify Send Test Message above.'
+                        : 'Notifications are paused. Flip the switch to turn automatic group alerts ON.'}
+                    </span>
+                  </div>
+                  <ToggleSwitch
+                    checked={Boolean(waState.settings?.isEnabled)}
+                    disabled={
+                      waState.savingConfig ||
+                      !waState.settings?.selectedGroupJid ||
+                      !waState.settings?.testVerifiedAt
+                    }
+                    label="Toggle automatic WhatsApp group notifications"
+                    onChange={handleToggleWhatsappEnabled}
+                  />
+                </div>
+
+                <div className="tolii-pref-list">
+                  {WA_EVENT_TOGGLES.map((ev) => (
+                    <div key={ev.key} className="tolii-pref-row">
+                      <span>{ev.label}</span>
+                      <ToggleSwitch
+                        checked={Boolean(waState.draftEvents[ev.key])}
+                        label={ev.label}
+                        onChange={() =>
+                          setWaState((prev) => ({
+                            ...prev,
+                            draftEvents: {
+                              ...prev.draftEvents,
+                              [ev.key]: !prev.draftEvents[ev.key],
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="tolii-wa-actions">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={waState.savingConfig}
+                    onClick={() => handleSaveWhatsappConfig()}
+                  >
+                    Save Event Filters
+                  </Button>
+                </div>
+              </div>
+
+              {/* Delivery Queue Summary */}
+              {waState.outbox && (
+                <div className="tolii-wa-block">
+                  <div className="tolii-wa-step-title">
+                    Delivery Queue · Sent: {waState.outbox.stats?.sent || 0} | Pending:{' '}
+                    {waState.outbox.stats?.pending || 0} | Failed:{' '}
+                    {waState.outbox.stats?.failed || 0}
+                  </div>
+                  {Array.isArray(waState.outbox.recent) && waState.outbox.recent.length > 0 ? (
+                    <div className="tolii-wa-outbox-list">
+                      {waState.outbox.recent.slice(0, 8).map((item) => (
+                        <div key={item.id} className="tolii-wa-outbox-row">
+                          <div className="tolii-wa-outbox-info">
+                            <span className="tolii-wa-outbox-type">
+                              {item.eventType} {item.ticketCode ? `· ${item.ticketCode}` : ''}
+                            </span>
+                            <span className="tolii-wa-outbox-err">
+                              Status: {item.status} ({item.attempts}/{item.maxAttempts})
+                              {item.lastError ? ` · ${item.lastError}` : ''}
+                            </span>
+                          </div>
+                          {item.status === 'failed' && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleRetryOutbox(item.id)}
+                            >
+                              Retry
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="tolii-wa-qr-hint">No WhatsApp messages queued yet.</div>
+                  )}
+                </div>
+              )}
+            </Card>
+          )}
+
+          {/* 6. System Information */}
           <Card className="tolii-settings-card" ref={sectionRefs.system}>
             <h2 className="tolii-settings-card__title">System Information</h2>
             <div className="tolii-sys-lines">
@@ -415,6 +980,12 @@ export function SettingsPage() {
             placeholder="Minimum 6 characters"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
+          />
+          <Input
+            label="WhatsApp Number (for @mentions, optional)"
+            placeholder="Country code + digits, e.g. 919876543210"
+            value={permWhatsappPhone}
+            onChange={(e) => setPermWhatsappPhone(e.target.value)}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
             <Button variant="secondary" onClick={() => setPasswordModalOpen(false)}>
@@ -463,6 +1034,12 @@ export function SettingsPage() {
                 { value: 'Developer', label: 'Team Member / Developer' },
               ].filter((opt) => opt.value !== permRole),
             ]}
+          />
+          <Input
+            label="WhatsApp Number (for @mentions, optional)"
+            placeholder="Country code + digits, e.g. 919876543210"
+            value={permWhatsappPhone}
+            onChange={(e) => setPermWhatsappPhone(e.target.value)}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
             <Button variant="secondary" onClick={() => setPermModalUser(null)}>

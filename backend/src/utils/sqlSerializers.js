@@ -13,6 +13,7 @@ function serializeUser(u) {
     displayRole: u.displayRole,
     avatarInitial: u.avatarInitial,
     avatarTone: u.avatarTone,
+    whatsappPhone: u.whatsappPhone || '',
     isActive: Boolean(u.isActive),
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,

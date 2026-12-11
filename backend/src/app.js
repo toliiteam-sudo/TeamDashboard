@@ -13,6 +13,7 @@ const dashboardRoutes = require('./routes/dashboardRoutes');
 const userRoutes = require('./routes/userRoutes');
 const releaseRoutes = require('./routes/releaseRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
+const whatsappRoutes = require('./routes/whatsappRoutes');
 
 const app = express();
 app.disable('x-powered-by');
@@ -81,6 +82,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/releases', releaseRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ message: 'API route not found.' });

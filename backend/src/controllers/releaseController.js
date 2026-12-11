@@ -12,6 +12,10 @@ const {
   getWorkspacePreferences,
   notifyUsers,
 } = require('../utils/notificationHelper');
+const {
+  emitReleasePublishedEvent,
+  emitReleaseArchivedEvent,
+} = require('../services/whatsappEventService');
 
 const getReleases = async (_req, res, next) => {
   try {
@@ -196,6 +200,15 @@ const createRelease = async (req, res, next) => {
       ],
     });
 
+    const linkedCodes = (populated?.releaseTicketLinks || [])
+      .map((l) => l.ticket?.ticketId)
+      .filter(Boolean);
+    await emitReleasePublishedEvent({
+      release: populated,
+      linkedTicketCodes: linkedCodes,
+      actor: req.user,
+    });
+
     res.status(201).json({ release: serializeRelease(populated) });
   } catch (err) {
     next(err);
@@ -225,6 +238,7 @@ const archiveRelease = async (req, res, next) => {
     }
 
     await release.update({ status: 'Archived', isCurrent: false });
+    await emitReleaseArchivedEvent({ release, actor: req.user });
     res.json({ release: serializeRelease(release) });
   } catch (err) {
     next(err);

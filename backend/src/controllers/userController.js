@@ -14,6 +14,8 @@ const {
 } = require('../utils/sqlSerializers');
 const { buildMemberWorkload } = require('../utils/workloadStats');
 const { SUPPORTED_ROLES, hasRole } = require('../utils/rolePermissions');
+const { emitTeamMemberEvent } = require('../services/whatsappEventService');
+const { normalizeWhatsappDigits } = require('../utils/whatsappMessageFormatter');
 
 const getUsers = async (_req, res, next) => {
   try {
@@ -83,7 +85,7 @@ const inviteMember = async (req, res, next) => {
       });
     }
 
-    const { name, email, role = 'Tester', password } = req.body;
+    const { name, email, role = 'Tester', password, whatsappPhone } = req.body;
     if (!name || !email) {
       return res.status(400).json({ message: 'Name and email are required.' });
     }
@@ -121,7 +123,14 @@ const inviteMember = async (req, res, next) => {
       displayRole,
       avatarInitial: name.trim().charAt(0).toUpperCase(),
       avatarTone: tone,
+      whatsappPhone: normalizeWhatsappDigits(whatsappPhone).slice(0, 24),
       isActive: true,
+    });
+
+    await emitTeamMemberEvent({
+      action: 'invited',
+      targetUser: user,
+      actor: req.user,
     });
 
     res.status(201).json({
@@ -187,7 +196,7 @@ const markAllNotificationsRead = async (req, res, next) => {
 
 const updateMyProfile = async (req, res, next) => {
   try {
-    const { name, email, avatarTone, password } = req.body;
+    const { name, email, avatarTone, password, whatsappPhone } = req.body;
     const user = await User.findByPk(req.user.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
@@ -203,6 +212,9 @@ const updateMyProfile = async (req, res, next) => {
     }
     if (avatarTone && ['blue', 'purple', 'green'].includes(avatarTone)) {
       updates.avatarTone = avatarTone;
+    }
+    if (whatsappPhone !== undefined) {
+      updates.whatsappPhone = normalizeWhatsappDigits(whatsappPhone).slice(0, 24);
     }
     if (password && password.length >= 6) {
       updates.passwordHash = await bcrypt.hash(password, 10);
@@ -227,7 +239,7 @@ const updateMemberRole = async (req, res, next) => {
       return res.status(404).json({ message: 'Member not found.' });
     }
 
-    const { role, additionalRole } = req.body;
+    const { role, additionalRole, whatsappPhone } = req.body;
     if (!SUPPORTED_ROLES.includes(role)) {
       return res.status(400).json({ message: 'Invalid role.' });
     }
@@ -255,10 +267,19 @@ const updateMemberRole = async (req, res, next) => {
       });
     }
 
-    await user.update({
+    const roleUpdates = {
       role,
       additionalRole: nextAdditionalRole,
       displayRole,
+    };
+    if (whatsappPhone !== undefined) {
+      roleUpdates.whatsappPhone = normalizeWhatsappDigits(whatsappPhone).slice(0, 24);
+    }
+    await user.update(roleUpdates);
+    await emitTeamMemberEvent({
+      action: 'role_updated',
+      targetUser: user,
+      actor: req.user,
     });
     res.json({ user: serializeUser(user) });
   } catch (err) {

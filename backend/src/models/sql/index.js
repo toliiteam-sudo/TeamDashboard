@@ -13,6 +13,10 @@ const Notification = require('./Notification')(sequelize);
 const WorkspaceSettings = require('./WorkspaceSettings')(sequelize);
 const TicketCounter = require('./TicketCounter')(sequelize);
 const TicketLink = require('./TicketLink')(sequelize);
+const WhatsappSettings = require('./WhatsappSettings')(sequelize);
+const WhatsappAuthCred = require('./WhatsappAuthCred')(sequelize);
+const WhatsappAuthKey = require('./WhatsappAuthKey')(sequelize);
+const WhatsappOutbox = require('./WhatsappOutbox')(sequelize);
 
 // Ticket <-> User (Reporter & Ordered Assignees)
 User.hasMany(Ticket, { foreignKey: 'reporterId', as: 'reportedTickets' });
@@ -102,4 +106,8 @@ module.exports = {
   WorkspaceSettings,
   TicketCounter,
   TicketLink,
+  WhatsappSettings,
+  WhatsappAuthCred,
+  WhatsappAuthKey,
+  WhatsappOutbox,
 };

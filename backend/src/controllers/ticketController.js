@@ -23,6 +23,17 @@ const {
   notifyTeam,
   notifyTeamWithMentions,
 } = require('../utils/notificationHelper');
+const {
+  computeTicketFieldDiffs,
+  emitTicketCreatedEvent,
+  emitTicketStatusEvent,
+  emitTicketReassignedEvent,
+  emitTicketUpdatedEvent,
+  emitCommentAddedEvent,
+  emitAttachmentsAddedEvent,
+  emitTicketLinkEvent,
+  emitTicketDeletedEvent,
+} = require('../services/whatsappEventService');
 
 const extractMentionedUserIds = (text, activeUsers = []) => {
   if (!text) return [];
@@ -175,7 +186,7 @@ const prependHistory = async (ticketId, text, displayTime, transaction) => {
     where: { ticketId },
     transaction,
   });
-  await TicketActivityHistory.create(
+  return TicketActivityHistory.create(
     { ticketId, text, displayTime, sortOrder: 0 },
     { transaction }
   );
@@ -802,6 +813,13 @@ const createTicket = async (req, res, next) => {
       console.error(`[createTicket] Post-commit load failed for ${createdTicketId}: ${popErr.message}`);
       populated = await Ticket.findByPk(createdTicketId, { include: TICKET_INCLUDE_LIST });
     }
+    if (!draftFlag && populated) {
+      await emitTicketCreatedEvent({
+        populated,
+        actor: req.user,
+        attachmentCount: (populated.attachments || []).length,
+      });
+    }
     res.status(201).json({ ticket: serializeTicket(populated) });
   } catch (err) {
     await deleteStoredFiles(uploadedFiles).catch(() => {});
@@ -863,7 +881,7 @@ const updateTicketStatus = async (req, res, next) => {
       });
     }
 
-    const updatedId = await sequelize.transaction(async (t) => {
+    const txResult = await sequelize.transaction(async (t) => {
       const ticket = await findTicketByParam(req.params.id, [], t);
       if (!ticket) {
         const err = new Error('Ticket not found.');
@@ -881,7 +899,12 @@ const updateTicketStatus = async (req, res, next) => {
       }
 
       if (previousStatus === status) {
-        return ticket.id;
+        return {
+          ticketId: ticket.id,
+          previousStatus,
+          nextStatus: status,
+          historyId: null,
+        };
       }
 
       await assertStatusTransitionAllowed({
@@ -904,7 +927,7 @@ const updateTicketStatus = async (req, res, next) => {
           ? `${req.user.name} returned to IN PROGRESS`
           : `${req.user.name} moved to ${status}`;
 
-      await prependHistory(ticket.id, historyLabel, formatHistoryTime(now), t);
+      const historyRow = await prependHistory(ticket.id, historyLabel, formatHistoryTime(now), t);
 
       const activityAction =
         status === 'VERIFIED'
@@ -1021,10 +1044,25 @@ const updateTicketStatus = async (req, res, next) => {
         });
       }
 
-      return ticket.id;
+      return {
+        ticketId: ticket.id,
+        previousStatus,
+        nextStatus: status,
+        historyId: historyRow.id,
+      };
     });
 
-    const populated = await loadTicketDetailById(updatedId);
+    const populated = await loadTicketDetailById(txResult.ticketId);
+    if (txResult.historyId) {
+      await emitTicketStatusEvent({
+        populated,
+        previousStatus: txResult.previousStatus,
+        nextStatus: txResult.nextStatus,
+        historyId: txResult.historyId,
+        actor: req.user,
+        idempotencyToken: req.get('X-Idempotency-Key') || '',
+      });
+    }
     res.json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);
@@ -1039,13 +1077,36 @@ const updateTicket = async (req, res, next) => {
       });
     }
 
-    const updatedId = await sequelize.transaction(async (t) => {
+    const txResult = await sequelize.transaction(async (t) => {
       const ticket = await findTicketByParam(req.params.id, [], t);
       if (!ticket) {
         const err = new Error('Ticket not found.');
         err.statusCode = 404;
         throw err;
       }
+
+      const beforeTicket = {
+        title: ticket.title,
+        description: ticket.description,
+        type: ticket.type,
+        priority: ticket.priority,
+        status: ticket.status,
+        module: ticket.module,
+        deadline: ticket.deadline,
+        parentId: ticket.parentId,
+        expectedBehaviour: ticket.expectedBehaviour,
+        actualBehaviour: ticket.actualBehaviour,
+        stepsToReproduce: ticket.stepsToReproduce,
+        device: ticket.device,
+        operatingSystem: ticket.operatingSystem,
+        appVersion: ticket.appVersion,
+        isDraft: Boolean(ticket.isDraft),
+      };
+
+      const beforeParent = ticket.parentId
+        ? await Ticket.findByPk(ticket.parentId, { attributes: ['id', 'ticketId'], transaction: t })
+        : null;
+      const beforeParentCode = beforeParent?.ticketId || '';
 
       if (
         req.body.status === 'VERIFIED' &&
@@ -1104,12 +1165,19 @@ const updateTicket = async (req, res, next) => {
               throw err;
             }
             updates.description = sanitizedDescription;
+          } else if (field === 'priority') {
+            updates.priority = String(req.body.priority).toUpperCase();
           } else {
             updates[field] = req.body[field];
           }
         }
       });
 
+      if (updates.status && beforeTicket.status === 'DRAFT' && updates.status !== 'DRAFT') {
+        updates.isDraft = false;
+      }
+
+      let afterParentCode = beforeParentCode;
       const nextParentParam =
         req.body.parentId !== undefined ? req.body.parentId : ticket.parentId;
       if (req.body.parentId !== undefined || req.body.type !== undefined) {
@@ -1132,6 +1200,7 @@ const updateTicket = async (req, res, next) => {
         });
         if (req.body.parentId !== undefined) {
           updates.parentId = resolvedParent ? resolvedParent.id : null;
+          afterParentCode = resolvedParent?.ticketId || '';
         }
       }
 
@@ -1183,6 +1252,10 @@ const updateTicket = async (req, res, next) => {
         });
       }
 
+      let assigneesChanged = false;
+      let previousAssigneeUsers = [];
+      let nextAssigneeUsers = [];
+
       if (req.body.assignees !== undefined) {
         const raw = Array.isArray(req.body.assignees) ? req.body.assignees : [];
         const assigneeIds = [
@@ -1192,13 +1265,22 @@ const updateTicket = async (req, res, next) => {
         ];
         const previousAssignees = await TicketAssignee.findAll({
           where: { ticketId: ticket.id },
-          attributes: ['userId'],
+          include: [{ model: User, as: 'user', attributes: ['id', 'name', 'whatsappPhone'] }],
+          order: [['position', 'ASC']],
           transaction: t,
         });
         const prevSet = new Set(previousAssignees.map((a) => Number(a.userId)));
         const nextSet = new Set(assigneeIds);
-        const assigneesChanged =
+        assigneesChanged =
           prevSet.size !== nextSet.size || assigneeIds.some((id) => !prevSet.has(id));
+        previousAssigneeUsers = previousAssignees
+          .map((a) => a.user)
+          .filter(Boolean)
+          .map((u) => ({
+            id: u.id,
+            name: u.name,
+            whatsappPhone: u.whatsappPhone || '',
+          }));
 
         await TicketAssignee.destroy({ where: { ticketId: ticket.id }, transaction: t });
         for (let i = 0; i < assigneeIds.length; i += 1) {
@@ -1206,6 +1288,23 @@ const updateTicket = async (req, res, next) => {
             { ticketId: ticket.id, userId: assigneeIds[i], position: i },
             { transaction: t }
           );
+        }
+
+        if (assigneesChanged && assigneeIds.length > 0) {
+          const nextUsers = await User.findAll({
+            where: { id: assigneeIds },
+            attributes: ['id', 'name', 'whatsappPhone'],
+            transaction: t,
+          });
+          const byId = Object.fromEntries(nextUsers.map((u) => [Number(u.id), u]));
+          nextAssigneeUsers = assigneeIds
+            .map((id) => byId[id])
+            .filter(Boolean)
+            .map((u) => ({
+              id: u.id,
+              name: u.name,
+              whatsappPhone: u.whatsappPhone || '',
+            }));
         }
 
         if (assigneesChanged && !ticket.isDraft) {
@@ -1226,17 +1325,68 @@ const updateTicket = async (req, res, next) => {
         }
       }
 
-      await prependHistory(
+      const nextStatus = updates.status !== undefined ? updates.status : beforeTicket.status;
+      const statusChanged = beforeTicket.status !== nextStatus;
+      const changedFields = computeTicketFieldDiffs(
+        beforeTicket,
+        { ...beforeTicket, ...updates },
+        { beforeParentCode, afterParentCode }
+      );
+
+      const historyRow = await prependHistory(
         ticket.id,
         `${req.user.name} updated ticket`,
         formatHistoryTime(new Date()),
         t
       );
 
-      return ticket.id;
+      return {
+        ticketId: ticket.id,
+        historyId: historyRow.id,
+        previousStatus: beforeTicket.status,
+        nextStatus,
+        statusChanged,
+        nextIsDraft: Boolean(nextStatus === 'DRAFT' || ticket.isDraft),
+        assigneesChanged,
+        previousAssigneeUsers,
+        nextAssigneeUsers,
+        changedFields,
+      };
     });
 
-    const populated = await loadTicketDetailById(updatedId);
+    const populated = await loadTicketDetailById(txResult.ticketId);
+    const idempotencyToken = req.get('X-Idempotency-Key') || '';
+    if (txResult.statusChanged) {
+      await emitTicketStatusEvent({
+        populated,
+        previousStatus: txResult.previousStatus,
+        nextStatus: txResult.nextStatus,
+        historyId: txResult.historyId,
+        actor: req.user,
+        idempotencyToken,
+      });
+    }
+    if (!txResult.nextIsDraft) {
+      if (txResult.assigneesChanged) {
+        await emitTicketReassignedEvent({
+          populated,
+          previousUsers: txResult.previousAssigneeUsers,
+          newUsers: txResult.nextAssigneeUsers,
+          historyId: txResult.historyId,
+          actor: req.user,
+          idempotencyToken,
+        });
+      }
+      if (txResult.changedFields.length > 0) {
+        await emitTicketUpdatedEvent({
+          populated,
+          changedFields: txResult.changedFields,
+          historyId: txResult.historyId,
+          actor: req.user,
+          idempotencyToken,
+        });
+      }
+    }
     res.json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);
@@ -1254,7 +1404,7 @@ const addComment = async (req, res, next) => {
     const now = new Date();
     uploadedFiles = await persistUploadedFiles(req.files);
 
-    const ticketId = await sequelize.transaction(async (t) => {
+    const txResult = await sequelize.transaction(async (t) => {
       const ticket = await findTicketByParam(req.params.id, [], t);
       if (!ticket) {
         const err = new Error('Ticket not found.');
@@ -1308,10 +1458,19 @@ const addComment = async (req, res, next) => {
       const prefs = await getWorkspacePreferences(t);
       const activeUsers = await User.findAll({
         where: { isActive: true },
-        attributes: ['id', 'name'],
+        attributes: ['id', 'name', 'whatsappPhone'],
         transaction: t,
       });
       const mentionedUserIds = extractMentionedUserIds(text.trim(), activeUsers);
+      const mentionedSet = new Set(mentionedUserIds.map((id) => Number(id)));
+      const mentionedUsers = activeUsers
+        .filter((u) => mentionedSet.has(Number(u.id)))
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          whatsappPhone: u.whatsappPhone || '',
+        }));
+
       if (prefs.prefComment || mentionedUserIds.length > 0) {
         await notifyTeamWithMentions({
           actorId: req.user.id,
@@ -1330,10 +1489,27 @@ const addComment = async (req, res, next) => {
         });
       }
 
-      return ticket.id;
+      return {
+        ticketId: ticket.id,
+        commentId: comment.id,
+        wasDraft: Boolean(ticket.isDraft || ticket.status === 'DRAFT'),
+        commentText: text.trim(),
+        mentionedUsers,
+        attachmentCount: uploadedFiles.length,
+      };
     });
 
-    const populated = await loadTicketDetailById(ticketId);
+    const populated = await loadTicketDetailById(txResult.ticketId);
+    if (!txResult.wasDraft) {
+      await emitCommentAddedEvent({
+        populated,
+        commentId: txResult.commentId,
+        commentText: txResult.commentText,
+        mentionedUsers: txResult.mentionedUsers,
+        attachmentCount: txResult.attachmentCount,
+        actor: req.user,
+      });
+    }
     res.status(201).json({ ticket: serializeTicket(populated) });
   } catch (err) {
     await deleteStoredFiles(uploadedFiles).catch(() => {});
@@ -1352,7 +1528,7 @@ const addAttachments = async (req, res, next) => {
     const now = new Date();
     uploadedFiles = await persistUploadedFiles(files);
 
-    const ticketId = await sequelize.transaction(async (t) => {
+    const txResult = await sequelize.transaction(async (t) => {
       const ticket = await findTicketByParam(req.params.id, [], t);
       if (!ticket) {
         const err = new Error('Ticket not found.');
@@ -1360,8 +1536,9 @@ const addAttachments = async (req, res, next) => {
         throw err;
       }
 
+      let firstAttachmentId = null;
       for (const att of uploadedFiles) {
-        await TicketAttachment.create(
+        const createdAtt = await TicketAttachment.create(
           {
             ticketId: ticket.id,
             commentId: null,
@@ -1373,6 +1550,9 @@ const addAttachments = async (req, res, next) => {
           },
           { transaction: t }
         );
+        if (!firstAttachmentId) {
+          firstAttachmentId = createdAtt.id;
+        }
       }
 
       const fileCount = uploadedFiles.length;
@@ -1395,10 +1575,22 @@ const addAttachments = async (req, res, next) => {
         { transaction: t }
       );
 
-      return ticket.id;
+      return {
+        ticketId: ticket.id,
+        firstAttachmentId,
+        wasDraft: Boolean(ticket.isDraft || ticket.status === 'DRAFT'),
+      };
     });
 
-    const populated = await loadTicketDetailById(ticketId);
+    const populated = await loadTicketDetailById(txResult.ticketId);
+    if (!txResult.wasDraft) {
+      await emitAttachmentsAddedEvent({
+        populated,
+        firstAttachmentId: txResult.firstAttachmentId,
+        files: uploadedFiles,
+        actor: req.user,
+      });
+    }
     res.status(201).json({ ticket: serializeTicket(populated) });
   } catch (err) {
     await deleteStoredFiles(uploadedFiles).catch(() => {});
@@ -1414,10 +1606,12 @@ const deleteTicket = async (req, res, next) => {
     if (!ticket) {
       return res.status(404).json({ message: 'Ticket not found.' });
     }
+    const ticketDbId = ticket.id;
     const code = ticket.ticketId;
+    const ticketType = ticket.type;
     const ticketTitle = ticket.title;
     const ticketModule = ticket.module;
-    const wasDraft = Boolean(ticket.isDraft);
+    const wasDraft = Boolean(ticket.isDraft || ticket.status === 'DRAFT');
     const storedFiles = (ticket.attachments || []).map((a) => ({ filename: a.filename }));
     await sequelize.transaction(async (t) => {
       // Preserve child tickets as standalone tickets when a parent is deleted
@@ -1441,6 +1635,16 @@ const deleteTicket = async (req, res, next) => {
       }
     });
     await deleteStoredFiles(storedFiles).catch(() => {});
+    if (!wasDraft) {
+      await emitTicketDeletedEvent({
+        ticketDbId,
+        ticketCode: code,
+        ticketType,
+        title: ticketTitle,
+        moduleName: ticketModule,
+        actor: req.user,
+      });
+    }
     res.json({ message: `${code} deleted.` });
   } catch (err) {
     next(err);
@@ -1457,7 +1661,7 @@ const addTicketLink = async (req, res, next) => {
       return res.status(400).json({ message: 'Target ticket is required.' });
     }
 
-    const updatedId = await sequelize.transaction(async (t) => {
+    const txResult = await sequelize.transaction(async (t) => {
       const source = await findTicketByParam(req.params.id, [], t);
       if (!source) {
         const err = new Error('Ticket not found.');
@@ -1493,7 +1697,7 @@ const addTicketLink = async (req, res, next) => {
         throw err;
       }
 
-      await TicketLink.create(
+      const createdLink = await TicketLink.create(
         {
           sourceTicketId: source.id,
           targetTicketId: target.id,
@@ -1510,10 +1714,36 @@ const addTicketLink = async (req, res, next) => {
         t
       );
 
-      return source.id;
+      return {
+        ticketId: source.id,
+        linkId: createdLink.id,
+        linkType,
+        sourceTicket: {
+          id: source.id,
+          ticketId: source.ticketId,
+          title: source.title,
+          status: source.status,
+          isDraft: source.isDraft,
+        },
+        targetTicket: {
+          id: target.id,
+          ticketId: target.ticketId,
+          title: target.title,
+          status: target.status,
+          isDraft: target.isDraft,
+        },
+      };
     });
 
-    const populated = await loadTicketDetailById(updatedId);
+    const populated = await loadTicketDetailById(txResult.ticketId);
+    await emitTicketLinkEvent({
+      action: 'added',
+      linkId: txResult.linkId,
+      sourceTicket: txResult.sourceTicket,
+      targetTicket: txResult.targetTicket,
+      linkType: txResult.linkType,
+      actor: req.user,
+    });
     res.status(201).json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);
@@ -1527,7 +1757,7 @@ const removeTicketLink = async (req, res, next) => {
       return res.status(404).json({ message: 'Ticket link not found.' });
     }
 
-    const updatedId = await sequelize.transaction(async (t) => {
+    const txResult = await sequelize.transaction(async (t) => {
       const ticket = await findTicketByParam(req.params.id, [], t);
       if (!ticket) {
         const err = new Error('Ticket not found.');
@@ -1548,6 +1778,18 @@ const removeTicketLink = async (req, res, next) => {
         throw err;
       }
 
+      const [sourceTicket, targetTicket] = await Promise.all([
+        Ticket.findByPk(link.sourceTicketId, {
+          attributes: ['id', 'ticketId', 'title', 'status', 'isDraft'],
+          transaction: t,
+        }),
+        Ticket.findByPk(link.targetTicketId, {
+          attributes: ['id', 'ticketId', 'title', 'status', 'isDraft'],
+          transaction: t,
+        }),
+      ]);
+      const removedLinkType = link.linkType;
+
       await link.destroy({ transaction: t });
       await prependHistory(
         ticket.id,
@@ -1556,10 +1798,42 @@ const removeTicketLink = async (req, res, next) => {
         t
       );
 
-      return ticket.id;
+      return {
+        ticketId: ticket.id,
+        linkId,
+        linkType: removedLinkType,
+        sourceTicket: sourceTicket
+          ? {
+              id: sourceTicket.id,
+              ticketId: sourceTicket.ticketId,
+              title: sourceTicket.title,
+              status: sourceTicket.status,
+              isDraft: sourceTicket.isDraft,
+            }
+          : null,
+        targetTicket: targetTicket
+          ? {
+              id: targetTicket.id,
+              ticketId: targetTicket.ticketId,
+              title: targetTicket.title,
+              status: targetTicket.status,
+              isDraft: targetTicket.isDraft,
+            }
+          : null,
+      };
     });
 
-    const populated = await loadTicketDetailById(updatedId);
+    const populated = await loadTicketDetailById(txResult.ticketId);
+    if (txResult.sourceTicket && txResult.targetTicket) {
+      await emitTicketLinkEvent({
+        action: 'removed',
+        linkId: txResult.linkId,
+        sourceTicket: txResult.sourceTicket,
+        targetTicket: txResult.targetTicket,
+        linkType: txResult.linkType,
+        actor: req.user,
+      });
+    }
     res.json({ ticket: serializeTicket(populated) });
   } catch (err) {
     next(err);

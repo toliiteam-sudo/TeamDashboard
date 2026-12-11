@@ -220,10 +220,14 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  updateMemberRole: (id, role, additionalRole = null) =>
+  updateMemberRole: (id, role, additionalRole = null, whatsappPhone) =>
     request(`/users/${id}/role`, {
       method: 'PATCH',
-      body: JSON.stringify({ role, additionalRole }),
+      body: JSON.stringify({
+        role,
+        additionalRole,
+        ...(whatsappPhone !== undefined ? { whatsappPhone } : {}),
+      }),
     }),
   getTickets: (params = {}) => {
     const qs = new URLSearchParams();
@@ -274,4 +278,20 @@ export const api = {
     request(`/tickets/${id}`, {
       method: 'DELETE',
     }),
+  getWhatsappStatus: () => request('/whatsapp/status'),
+  connectWhatsapp: () => request('/whatsapp/connect', { method: 'POST' }),
+  disconnectWhatsapp: () => request('/whatsapp/disconnect', { method: 'POST' }),
+  getWhatsappGroups: () => request('/whatsapp/groups'),
+  updateWhatsappConfig: (payload) =>
+    request('/whatsapp/config', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  sendWhatsappTest: (payload = {}) =>
+    request('/whatsapp/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  retryWhatsappOutbox: (id) =>
+    request(`/whatsapp/outbox/${id}/retry`, { method: 'POST' }),
 };

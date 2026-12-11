@@ -58,6 +58,12 @@ module.exports = (sequelize) => {
         defaultValue: true,
         field: 'is_active',
       },
+      whatsappPhone: {
+        type: DataTypes.STRING(24),
+        allowNull: false,
+        defaultValue: '',
+        field: 'whatsapp_phone',
+      },
     },
     {
       tableName: 'users',

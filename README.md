@@ -156,7 +156,7 @@ Workspace rules in [AGENTS.md](file:///d:/HVK%20STUDIOS/TeamDashboard/AGENTS.md)
 ### Hostinger Production Environment Variables
 In Hostinger hPanel (**Environment variables**), never commit `.env`—set production values directly in hPanel:
 - **Frontend (`dashboard.tolii.in`):** `VITE_API_BASE_URL=https://dashboard-api.tolii.in`
-- **Backend (`dashboard-api.tolii.in`):** `NODE_ENV=production`, `SERVE_FRONTEND=false`, `CLIENT_URL=https://dashboard.tolii.in`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `STORAGE_PROVIDER`, and `S3_*` (or `UPLOAD_DIR` for local disk).
+- **Backend (`dashboard-api.tolii.in`):** `NODE_ENV=production`, `SERVE_FRONTEND=false`, `CLIENT_URL=https://dashboard.tolii.in`, `APP_PUBLIC_URL=https://dashboard.tolii.in`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `STORAGE_PROVIDER`, `S3_*` (or `UPLOAD_DIR`), `WHATSAPP_ENABLED=true`, and `WHATSAPP_AUTH_SECRET`.
 
 ### Database & Security Safety Rules
 - Never run destructive SQL automatically or reset production data.

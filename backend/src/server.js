@@ -2,6 +2,8 @@ require('./config/loadEnv');
 const { sequelize } = require('./models/sql');
 const { getJwtSecret } = require('./middleware/auth');
 const app = require('./app');
+const whatsappService = require('./services/whatsappService');
+const { startOutboxWorker, stopOutboxWorker } = require('./services/whatsappOutboxService');
 
 const PORT = process.env.PORT || 5000;
 
@@ -14,9 +16,22 @@ const startServer = async () => {
       `MySQL 8 connected (${rows[0].version}) -> ${process.env.DB_NAME || 'tolii_workspace'}`
     );
 
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`TOLII Backend API (MySQL/Sequelize) listening on port ${PORT}`);
+      startOutboxWorker();
+      whatsappService.initializeIfAuthenticated().catch((waErr) => {
+        console.error('[whatsapp] Startup connection failed:', waErr.message);
+      });
     });
+
+    const shutdown = async () => {
+      stopOutboxWorker();
+      await whatsappService.shutdown().catch(() => {});
+      server.close(() => process.exit(0));
+    };
+
+    process.once('SIGTERM', shutdown);
+    process.once('SIGINT', shutdown);
   } catch (err) {
     console.error('Failed to start MySQL backend server:', err.message);
     process.exit(1);
