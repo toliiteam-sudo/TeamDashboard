@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { ReleaseStatusBadge, StatusBadge } from '../components/ui/Badge';
+import { useProject } from '../context/ProjectContext';
 import { api } from '../services/api';
 import './ReleaseDetailPage.css';
 
@@ -20,6 +21,8 @@ function formatReleaseDate(dateVal) {
 export function ReleaseDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { activeProjectId, activeProject, capabilities } = useProject();
+  const abortRef = useRef(null);
 
   const [release, setRelease] = useState(null);
   const [linkedTickets, setLinkedTickets] = useState([]);
@@ -27,21 +30,48 @@ export function ReleaseDetailPage() {
   const [error, setError] = useState('');
 
   const loadRelease = useCallback(async () => {
+    if (!activeProjectId) {
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
-      const res = await api.getRelease(id);
+      const res = await api.getRelease(id, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (res.release?.projectId && String(res.release.projectId) !== String(activeProjectId)) {
+        navigate('/releases', { replace: true });
+        return;
+      }
       setRelease(res.release);
       setLinkedTickets(res.linkedTickets || []);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
+      if (err.status === 403 || err.status === 404) {
+        navigate('/releases', { replace: true });
+        return;
+      }
       setError(err.message || 'Unable to load release details.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, [id]);
+  }, [id, activeProjectId, navigate]);
 
   useEffect(() => {
     loadRelease();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [loadRelease]);
 
   const handleArchive = async () => {
@@ -92,7 +122,7 @@ export function ReleaseDetailPage() {
             </div>
 
             <h2 className="tolii-featured-release__title">
-              {release.name || `TOLII v${release.version}`}
+              {release.name || `${activeProject?.projectKey || 'Project'} v${release.version}`}
             </h2>
 
             <div className="tolii-featured-release__meta">
@@ -120,7 +150,7 @@ export function ReleaseDetailPage() {
               >
                 {release.apkUrl && release.apkUrl !== '#' ? 'Open APK ↗' : 'No APK Link Provided'}
               </Button>
-              {release.status === 'Current' && (
+              {release.status === 'Current' && capabilities.canWriteWork && (
                 <Button variant="secondary" size="md" onClick={handleArchive}>
                   Archive Release
                 </Button>

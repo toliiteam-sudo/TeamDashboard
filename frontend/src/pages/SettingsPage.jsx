@@ -7,6 +7,7 @@ import { Select } from '../components/ui/Select';
 import { Avatar } from '../components/ui/Avatar';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
+import { useProject } from '../context/ProjectContext';
 import { hasRole } from '../utils/permissions';
 import { api } from '../services/api';
 import './SettingsPage.css';
@@ -16,7 +17,7 @@ const SECTIONS = [
   { key: 'workspace', label: 'Workspace Settings' },
   { key: 'permissions', label: 'Team and Permissions' },
   { key: 'notifications', label: 'Notification Preferences' },
-  { key: 'whatsapp', label: 'WhatsApp Automation', adminOnly: true },
+  { key: 'whatsapp', label: 'WhatsApp Automation', whatsappOnly: true },
   { key: 'system', label: 'System Information' },
 ];
 
@@ -64,8 +65,11 @@ function ToggleSwitch({
 
 export function SettingsPage() {
   const { user, updateCurrentUser } = useAuth();
+  const { activeProjectId, activeProject, capabilities, isArchived } = useProject();
 
   const isAdmin = hasRole(user, 'Administrator');
+  const canSeeWhatsapp = isAdmin || capabilities.isProjectAdmin;
+  const waAbortRef = useRef(null);
   const [activeSection, setActiveSection] = useState('profile');
   const sectionRefs = {
     profile: useRef(null),
@@ -153,12 +157,18 @@ export function SettingsPage() {
   }, []);
 
   const loadWhatsappStatus = useCallback(async ({ silent = false } = {}) => {
-    if (!isAdmin) return;
+    if (!canSeeWhatsapp || !activeProjectId) return;
+    if (!silent && waAbortRef.current) {
+      waAbortRef.current.abort();
+    }
+    const controller = new AbortController();
     if (!silent) {
+      waAbortRef.current = controller;
       setWaState((prev) => ({ ...prev, loading: true }));
     }
     try {
-      const data = await api.getWhatsappStatus();
+      const data = await api.getWhatsappStatus({ signal: controller.signal });
+      if (controller.signal.aborted) return;
       setWaState((prev) => {
         const savedJid = data.settings?.selectedGroupJid || '';
         const savedName = data.settings?.selectedGroupName || '';
@@ -176,23 +186,36 @@ export function SettingsPage() {
         };
       });
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       if (!silent) {
         setWaState((prev) => ({ ...prev, loading: false }));
         setError(err.message || 'Could not load WhatsApp automation status.');
       }
     }
-  }, [isAdmin]);
+  }, [canSeeWhatsapp, activeProjectId]);
 
   useEffect(() => {
     loadSettingsData();
   }, [loadSettingsData]);
 
   useEffect(() => {
+    setWaState((prev) => ({
+      ...prev,
+      settings: null,
+      outbox: null,
+      draftGroupJid: '',
+      draftGroupName: '',
+    }));
     loadWhatsappStatus();
+    return () => {
+      if (waAbortRef.current) {
+        waAbortRef.current.abort();
+      }
+    };
   }, [loadWhatsappStatus]);
 
   useEffect(() => {
-    if (!isAdmin) return undefined;
+    if (!canSeeWhatsapp || !activeProjectId) return undefined;
     const status = waState.runtime?.connectionStatus;
     if (status !== 'connecting' && status !== 'qr_ready' && status !== 'reconnecting') {
       return undefined;
@@ -469,7 +492,7 @@ export function SettingsPage() {
       <div className="tolii-settings-grid">
         {/* Left Section Nav */}
         <Card padding="none" className="tolii-settings-nav">
-          {SECTIONS.filter((sec) => !sec.adminOnly || isAdmin).map((sec) => (
+          {SECTIONS.filter((sec) => !sec.whatsappOnly || canSeeWhatsapp).map((sec) => (
             <button
               key={sec.key}
               type="button"
@@ -673,14 +696,18 @@ export function SettingsPage() {
             </div>
           </Card>
 
-          {/* 5. Admin-Only WhatsApp Group Automation */}
-          {isAdmin && (
+          {/* 5. Project-Scoped WhatsApp Group Automation */}
+          {canSeeWhatsapp && (
             <Card className="tolii-settings-card" ref={sectionRefs.whatsapp}>
               <div className="tolii-wa-header">
                 <div>
-                  <h2 className="tolii-settings-card__title">WhatsApp Group Automation</h2>
+                  <h2 className="tolii-settings-card__title">
+                    WhatsApp Group Automation {activeProject ? `(${activeProject.projectKey})` : ''}
+                  </h2>
                   <p className="tolii-settings-card__sub">
-                    Administrator only · Link a dedicated WhatsApp device via QR and send task updates to your designated group.
+                    {isAdmin
+                      ? 'Link the shared WhatsApp device via QR (Global Admin) and configure project-specific group alerts.'
+                      : `Project Admin · Configure WhatsApp group alerts for ${activeProject?.name || 'this project'}.`}
                   </p>
                 </div>
                 <span
@@ -702,8 +729,15 @@ export function SettingsPage() {
                 <div className="tolii-wa-alert">{waState.runtime.lastError}</div>
               )}
 
-              {/* Step 1: Device Link / QR */}
-              <div className="tolii-wa-block">
+              {isArchived && (
+                <div className="tolii-wa-alert">
+                  This project is archived. WhatsApp configuration changes and test messages are disabled.
+                </div>
+              )}
+
+              {/* Step 1: Device Link / QR (Global Administrator only) */}
+              {isAdmin && (
+                <div className="tolii-wa-block">
                 <div className="tolii-wa-step-title">Step 1 · Link Dedicated WhatsApp Number</div>
                 <div className="tolii-wa-actions">
                   <Button
@@ -748,7 +782,8 @@ export function SettingsPage() {
                     </div>
                   </div>
                 )}
-              </div>
+                </div>
+              )}
 
               {/* Step 2 & 3: Fetch Groups, Select, Save & Send Test Message */}
               <div className="tolii-wa-block">
@@ -760,7 +795,7 @@ export function SettingsPage() {
                     variant="secondary"
                     size="sm"
                     loading={waState.fetchingGroups}
-                    disabled={!waState.runtime?.isConnected}
+                    disabled={!capabilities.canManageWhatsapp || !waState.runtime?.isConnected}
                     onClick={handleFetchWhatsappGroups}
                   >
                     Fetch WhatsApp Groups
@@ -796,7 +831,7 @@ export function SettingsPage() {
                     variant="secondary"
                     size="sm"
                     loading={waState.savingConfig}
-                    disabled={!waState.draftGroupJid}
+                    disabled={!capabilities.canManageWhatsapp || !waState.draftGroupJid}
                     onClick={() => handleSaveWhatsappConfig()}
                   >
                     Save Group Selection
@@ -805,7 +840,11 @@ export function SettingsPage() {
                     variant="primary"
                     size="sm"
                     loading={waState.testing}
-                    disabled={!waState.runtime?.isConnected || !waState.draftGroupJid}
+                    disabled={
+                      !capabilities.canManageWhatsapp ||
+                      !waState.runtime?.isConnected ||
+                      !waState.draftGroupJid
+                    }
                     onClick={handleSendWhatsappTest}
                   >
                     Send Test Message
@@ -870,6 +909,7 @@ export function SettingsPage() {
                   <ToggleSwitch
                     checked={Boolean(waState.settings?.isEnabled)}
                     disabled={
+                      !capabilities.canManageWhatsapp ||
                       waState.savingConfig ||
                       !waState.settings?.selectedGroupJid ||
                       !waState.settings?.testVerifiedAt
@@ -885,6 +925,7 @@ export function SettingsPage() {
                       <span>{ev.label}</span>
                       <ToggleSwitch
                         checked={Boolean(waState.draftEvents[ev.key])}
+                        disabled={!capabilities.canManageWhatsapp}
                         label={ev.label}
                         onChange={() =>
                           setWaState((prev) => ({
@@ -905,6 +946,7 @@ export function SettingsPage() {
                     variant="secondary"
                     size="sm"
                     loading={waState.savingConfig}
+                    disabled={!capabilities.canManageWhatsapp}
                     onClick={() => handleSaveWhatsappConfig()}
                   >
                     Save Event Filters
@@ -957,7 +999,7 @@ export function SettingsPage() {
           <Card className="tolii-settings-card" ref={sectionRefs.system}>
             <h2 className="tolii-settings-card__title">System Information</h2>
             <div className="tolii-sys-lines">
-              <p>TOLII workspace for invited team members.</p>
+              <p>{activeProject?.name || 'TeamDashboard'} workspace for invited team members.</p>
               <p>Workspace version: 1.0 (Production)</p>
               <p>Database engine: MySQL 8.0 · Sequelize ORM</p>
             </div>

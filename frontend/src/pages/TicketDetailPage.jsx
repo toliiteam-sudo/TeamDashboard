@@ -11,6 +11,7 @@ import { isRichTextEmpty } from '../utils/richText';
 import { Select } from '../components/ui/Select';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
+import { useProject } from '../context/ProjectContext';
 import {
   formatDateTime,
   formatFileSize,
@@ -24,7 +25,7 @@ import {
   CommentMentionInput,
   splitCommentMentions,
 } from '../components/tickets/CommentMentionInput';
-import { hasRole, isUserAssigned } from '../utils/permissions';
+import { isUserAssigned } from '../utils/permissions';
 import { api, fetchAuthorizedBlob, getTicketAttachmentUrl } from '../services/api';
 import './TicketDetailPage.css';
 
@@ -172,6 +173,8 @@ export function TicketDetailPage() {
   const commentFileRef = useRef(null);
   const attachmentFileRef = useRef(null);
 
+  const { activeProjectId, projectModules, capabilities } = useProject();
+  const abortRef = useRef(null);
   const [ticket, setTicket] = useState(null);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -221,15 +224,30 @@ export function TicketDetailPage() {
   });
 
   const loadTicket = useCallback(async () => {
+    if (!activeProjectId) {
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
       const [ticketRes, usersRes, listRes] = await Promise.all([
-        api.getTicket(id),
-        api.getUsers(),
-        api.getTickets({ limit: 100 }).catch(() => ({ tickets: [] })),
+        api.getTicket(id, { signal: controller.signal }),
+        api.getUsers({ projectId: activeProjectId }, { signal: controller.signal }),
+        api.getTickets({ limit: 100 }, { signal: controller.signal }).catch(() => ({ tickets: [] })),
       ]);
+      if (controller.signal.aborted) return;
       const t = ticketRes.ticket;
+      if (t?.projectId && String(t.projectId) !== String(activeProjectId)) {
+        navigate('/tickets', { replace: true });
+        return;
+      }
       setTicket(t);
       setUsers(usersRes.users || []);
       setAllTickets(listRes.tickets || []);
@@ -250,18 +268,35 @@ export function TicketDetailPage() {
         appVersion: t.appVersion || '',
       });
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
+      if (err.status === 403 || err.status === 404) {
+        navigate('/tickets', { replace: true });
+        return;
+      }
       setError(err.message || 'Unable to load ticket details.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, [id]);
+  }, [id, activeProjectId, navigate]);
 
   useEffect(() => {
     loadTicket();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [loadTicket]);
 
-  const isAuthorizedTester = hasRole(user, 'Tester');
+  const isAuthorizedTester = capabilities.canVerifyQa;
   const isAssignedMember = isUserAssigned(ticket, user);
+  const isTicketReporter =
+    String(ticket?.reporter?._id || ticket?.reporter?.id || '') ===
+    String(user?._id || user?.id || '');
+  const canDeleteCurrentTicket =
+    capabilities.canWriteWork && (capabilities.canDeleteTicket || isTicketReporter);
   const canReturnToDev =
     isAssignedMember ||
     ((ticket?.status === 'DONE' || ticket?.status === 'VERIFIED') && isAuthorizedTester);
@@ -539,7 +574,7 @@ export function TicketDetailPage() {
               </p>
             </div>
             <div className="tolii-page-actions">
-              {canSubmitComplete && (
+              {capabilities.canWriteWork && canSubmitComplete && (
                 <Button
                   variant="primary"
                   size="md"
@@ -555,21 +590,25 @@ export function TicketDetailPage() {
                   Submit / Complete Ticket
                 </Button>
               )}
-              <Button
-                variant={canSubmitComplete ? 'secondary' : 'primary'}
-                size="md"
-                onClick={() => setEditModalOpen(true)}
-              >
-                Edit Ticket
-              </Button>
-              <Button
-                variant="secondary"
-                danger
-                size="md"
-                onClick={() => setDeleteConfirmOpen(true)}
-              >
-                Delete
-              </Button>
+              {capabilities.canWriteWork && (
+                <Button
+                  variant={canSubmitComplete ? 'secondary' : 'primary'}
+                  size="md"
+                  onClick={() => setEditModalOpen(true)}
+                >
+                  Edit Ticket
+                </Button>
+              )}
+              {canDeleteCurrentTicket && (
+                <Button
+                  variant="secondary"
+                  danger
+                  size="md"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                >
+                  Delete
+                </Button>
+              )}
             </div>
           </div>
 
@@ -641,7 +680,9 @@ export function TicketDetailPage() {
                           : 'Break this ticket into child items (up to 3 hierarchy levels).'}
                       </p>
                     </div>
-                    {ticket.type !== 'Subtask' && !(ticket.parent && ticket.parent.parentId) && (
+                    {capabilities.canWriteWork &&
+                      ticket.type !== 'Subtask' &&
+                      !(ticket.parent && ticket.parent.parentId) && (
                       <Button
                         type="button"
                         variant="secondary"
@@ -716,14 +757,16 @@ export function TicketDetailPage() {
                       {ticket.links?.length || 0} relationships
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setLinkFormOpen((o) => !o)}
-                  >
-                    {linkFormOpen ? 'Cancel' : '+ Link ticket'}
-                  </Button>
+                  {capabilities.canWriteWork && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setLinkFormOpen((o) => !o)}
+                    >
+                      {linkFormOpen ? 'Cancel' : '+ Link ticket'}
+                    </Button>
+                  )}
                 </div>
 
                 {linkFormOpen && (
@@ -782,13 +825,15 @@ export function TicketDetailPage() {
                         </div>
                         <div className="tolii-hierarchy-item__right">
                           <StatusBadge status={link.ticket.status} />
-                          <button
-                            type="button"
-                            className="tolii-att-action-btn"
-                            onClick={() => handleRemoveLink(link.id)}
-                          >
-                            Remove
-                          </button>
+                          {capabilities.canWriteWork && (
+                            <button
+                              type="button"
+                              className="tolii-att-action-btn"
+                              onClick={() => handleRemoveLink(link.id)}
+                            >
+                              Remove
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -809,23 +854,27 @@ export function TicketDetailPage() {
                     </p>
                   </div>
                   <div>
-                    <input
-                      ref={attachmentFileRef}
-                      type="file"
-                      multiple
-                      accept=".png,.jpg,.jpeg,.gif,.webp,.mp4,.mov,.webm,.pdf,.txt,.log,.csv,.json,.zip"
-                      hidden
-                      onChange={handleAttachmentUpload}
-                    />
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      loading={uploadingFiles}
-                      onClick={() => attachmentFileRef.current?.click()}
-                    >
-                      + Upload Image / File
-                    </Button>
+                    {capabilities.canWriteWork && (
+                      <>
+                        <input
+                          ref={attachmentFileRef}
+                          type="file"
+                          multiple
+                          accept=".png,.jpg,.jpeg,.gif,.webp,.mp4,.mov,.webm,.pdf,.txt,.log,.csv,.json,.zip"
+                          hidden
+                          onChange={handleAttachmentUpload}
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          loading={uploadingFiles}
+                          onClick={() => attachmentFileRef.current?.click()}
+                        >
+                          + Upload Image / File
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -965,47 +1014,49 @@ export function TicketDetailPage() {
                   ))}
                 </div>
 
-                <form className="tolii-comment-form" onSubmit={handlePostComment}>
-                  <CommentMentionInput
-                    label="Add a comment"
-                    rows={2}
-                    placeholder="Write a comment... @ to mention"
-                    value={commentText}
-                    onChange={setCommentText}
-                    users={users}
-                  />
-                  {commentFiles.length > 0 && (
-                    <div className="tolii-comment-files-note">
-                      Attached: {commentFiles.map((f) => f.name).join(', ')}
-                    </div>
-                  )}
-                  <div className="tolii-comment-actions">
-                    <input
-                      ref={commentFileRef}
-                      type="file"
-                      multiple
-                      style={{ display: 'none' }}
-                      onChange={(e) =>
-                        setCommentFiles(Array.from(e.target.files || []))
-                      }
+                {capabilities.canWriteWork && (
+                  <form className="tolii-comment-form" onSubmit={handlePostComment}>
+                    <CommentMentionInput
+                      label="Add a comment"
+                      rows={2}
+                      placeholder="Write a comment... @ to mention"
+                      value={commentText}
+                      onChange={setCommentText}
+                      users={users}
                     />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => commentFileRef.current?.click()}
-                    >
-                      + Attach file
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      type="submit"
-                      loading={postingComment}
-                    >
-                      Post comment
-                    </Button>
-                  </div>
-                </form>
+                    {commentFiles.length > 0 && (
+                      <div className="tolii-comment-files-note">
+                        Attached: {commentFiles.map((f) => f.name).join(', ')}
+                      </div>
+                    )}
+                    <div className="tolii-comment-actions">
+                      <input
+                        ref={commentFileRef}
+                        type="file"
+                        multiple
+                        style={{ display: 'none' }}
+                        onChange={(e) =>
+                          setCommentFiles(Array.from(e.target.files || []))
+                        }
+                      />
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => commentFileRef.current?.click()}
+                      >
+                        + Attach file
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        type="submit"
+                        loading={postingComment}
+                      >
+                        Post comment
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </Card>
             </div>
 
@@ -1064,7 +1115,7 @@ export function TicketDetailPage() {
                       fullWidth
                       align="left"
                       loading={statusBusy}
-                      disabled={!isAssignedMember}
+                      disabled={!capabilities.canWriteWork || !isAssignedMember}
                       title={!isAssignedMember ? 'Only assigned team members can start this task.' : undefined}
                       onClick={() => handleStatusAction('IN PROGRESS')}
                     >
@@ -1076,7 +1127,7 @@ export function TicketDetailPage() {
                     fullWidth
                     align="left"
                     loading={statusBusy}
-                    disabled={!isAuthorizedTester || ticket.status !== 'DONE'}
+                    disabled={!capabilities.canWriteWork || !isAuthorizedTester || ticket.status !== 'DONE'}
                     onClick={() => handleStatusAction('VERIFIED')}
                   >
                     Verify Ticket
@@ -1087,7 +1138,7 @@ export function TicketDetailPage() {
                       fullWidth
                       align="left"
                       loading={statusBusy}
-                      disabled={!canReturnToDev}
+                      disabled={!capabilities.canWriteWork || !canReturnToDev}
                       onClick={() => handleStatusAction('IN PROGRESS')}
                     >
                       Return to Development
@@ -1133,15 +1184,17 @@ export function TicketDetailPage() {
                   </div>
                 </div>
 
-                <div style={{ marginTop: '14px' }}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setAssignModalOpen(true)}
-                  >
-                    Assign members
-                  </Button>
-                </div>
+                {capabilities.canWriteWork && (
+                  <div style={{ marginTop: '14px' }}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setAssignModalOpen(true)}
+                    >
+                      Assign members
+                    </Button>
+                  </div>
+                )}
               </Card>
 
               {/* Activity History */}
@@ -1366,7 +1419,11 @@ export function TicketDetailPage() {
                   label="Module"
                   value={editForm.module}
                   onChange={(e) => setEditForm((f) => ({ ...f, module: e.target.value }))}
-                  options={['Booking', 'Authentication', 'Payments', 'Activities', 'Community', 'Cafe', 'Profile', 'Notifications']}
+                  options={
+                    editForm.module && !projectModules.includes(editForm.module)
+                      ? [editForm.module, ...projectModules]
+                      : projectModules
+                  }
                 />
                 <Input
                   label="Deadline"

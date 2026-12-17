@@ -3,15 +3,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { isProjectScopedPath } from '../src/utils/projectSelection.js';
 
 const apiPath = path.resolve(import.meta.dirname, '..', 'src', 'services', 'api.js');
 let src = fs.readFileSync(apiPath, 'utf8');
 src = src
+  .replace(/import\s*\{\s*isProjectScopedPath\s*\}\s*from\s*['"]\.\.\/utils\/projectSelection\.js['"];?\r?\n?/, '')
   .replace(/import\.meta\.env\.VITE_API_BASE_URL/g, '"https://dashboard-api.tolii.in"')
   .replace(/RETRY_DELAYS_MS = \[1200, 2500\]/, 'RETRY_DELAYS_MS = [10, 20]')
+  .replace(/export function /g, 'function ')
   .replace(/export async function /g, 'async function ')
   .replace(/export const /g, 'const ');
-src += '\nmodule.exports = { api, fetchAuthorizedBlob, resolveAssetUrl, getTicketAttachmentUrl };';
+src += '\nmodule.exports = { api, fetchAuthorizedBlob, resolveAssetUrl, getTicketAttachmentUrl, setActiveProjectId, getActiveProjectId };';
 
 const storage = new Map();
 const mockStorage = {
@@ -34,9 +37,10 @@ vm.runInNewContext(src, {
   FormData,
   localStorage: mockStorage,
   URL,
+  isProjectScopedPath,
 });
 
-const { api, fetchAuthorizedBlob } = mod.exports;
+const { api, fetchAuthorizedBlob, setActiveProjectId, getActiveProjectId } = mod.exports;
 
 const jsonRes = (status, data) =>
   new Response(JSON.stringify(data), {

@@ -6,6 +6,7 @@ import { isRichTextEmpty } from '../../utils/richText';
 import { Select } from '../ui/Select';
 import { Button } from '../ui/Button';
 import { TICKET_TYPES } from '../../utils/formatters';
+import { useProject } from '../../context/ProjectContext';
 import { api } from '../../services/api';
 
 export function QuickCreateModal({
@@ -15,6 +16,7 @@ export function QuickCreateModal({
   defaultParentTicket = null,
   defaultType = 'Bug',
 }) {
+  const { activeProjectId, activeProject, projectModules, capabilities } = useProject();
   const [users, setUsers] = useState([]);
   const [parentOptions, setParentOptions] = useState([]);
   const [title, setTitle] = useState('');
@@ -29,7 +31,8 @@ export function QuickCreateModal({
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !activeProjectId) return;
+    const controller = new AbortController();
     setType(
       defaultParentTicket
         ? defaultParentTicket.type === 'Epic'
@@ -38,20 +41,32 @@ export function QuickCreateModal({
         : defaultType
     );
     setParentId(defaultParentTicket?._id || '');
+    setModuleName((prev) => (projectModules.includes(prev) ? prev : projectModules[0] || 'General'));
+    const defPriority = String(activeProject?.defaultPriority || '').toUpperCase();
+    if (['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(defPriority)) {
+      setPriority(defPriority);
+    }
+    setAssignee('');
     setError('');
     Promise.all([
-      api.getUsers().catch(() => ({ users: [] })),
-      api.getTickets({ limit: 100 }).catch(() => ({ tickets: [] })),
+      api.getUsers({ projectId: activeProjectId }, { signal: controller.signal }).catch(() => ({ users: [] })),
+      api.getTickets({ limit: 100 }, { signal: controller.signal }).catch(() => ({ tickets: [] })),
     ]).then(([uRes, tRes]) => {
+      if (controller.signal.aborted) return;
       setUsers(uRes.users || []);
       setParentOptions(
         (tRes.tickets || []).filter((t) => t.type !== 'Subtask')
       );
     });
-  }, [open, defaultParentTicket, defaultType]);
+    return () => controller.abort();
+  }, [open, activeProjectId, activeProject, projectModules, defaultParentTicket, defaultType]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!capabilities.canWriteWork) {
+      setError('This project is read-only for your role or is archived.');
+      return;
+    }
     if (!title.trim() || isRichTextEmpty(description)) {
       setError('Please enter both a ticket title and description.');
       return;
@@ -141,7 +156,7 @@ export function QuickCreateModal({
             label="Module"
             value={moduleName}
             onChange={(e) => setModuleName(e.target.value)}
-            options={['Booking', 'Authentication', 'Payments', 'Activities', 'Community', 'Cafe', 'Profile', 'Notifications']}
+            options={projectModules}
           />
         </div>
         {type !== 'Epic' && (

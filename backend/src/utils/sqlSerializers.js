@@ -45,6 +45,7 @@ function serializeTicketSummary(t) {
   return {
     _id: String(t.id),
     id: t.id,
+    projectId: t.projectId ?? null,
     ticketId: t.ticketId,
     sequenceNumber: t.sequenceNumber,
     title: t.title,
@@ -154,6 +155,7 @@ function serializeTicket(t) {
   return {
     _id: String(t.id),
     id: t.id,
+    projectId: t.projectId ?? null,
     ticketId: t.ticketId,
     sequenceNumber: t.sequenceNumber,
     title: t.title,
@@ -195,6 +197,7 @@ function serializeRelease(r) {
   return {
     _id: String(r.id),
     id: r.id,
+    projectId: r.projectId ?? null,
     name: r.name,
     version: r.version,
     buildNumber: r.buildNumber,
@@ -220,6 +223,7 @@ function serializeActivity(a) {
   return {
     _id: String(a.id),
     id: a.id,
+    projectId: a.projectId ?? null,
     actor: serializeUser(a.actor),
     action: a.action,
     ticket: a.ticketRefId ? String(a.ticketRefId) : null,
@@ -234,6 +238,7 @@ function serializeNotification(n) {
   return {
     _id: String(n.id),
     id: n.id,
+    projectId: n.projectId ?? null,
     user: String(n.userId),
     actorId: n.actorId ? String(n.actorId) : null,
     category: n.category,

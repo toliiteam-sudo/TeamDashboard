@@ -19,6 +19,11 @@ module.exports = (sequelize) =>
         allowNull: true,
         field: 'actor_id',
       },
+      projectId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        field: 'project_id',
+      },
       category: {
         type: DataTypes.ENUM(
           'Assignment',

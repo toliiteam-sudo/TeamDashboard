@@ -17,6 +17,42 @@ const WhatsappSettings = require('./WhatsappSettings')(sequelize);
 const WhatsappAuthCred = require('./WhatsappAuthCred')(sequelize);
 const WhatsappAuthKey = require('./WhatsappAuthKey')(sequelize);
 const WhatsappOutbox = require('./WhatsappOutbox')(sequelize);
+const Project = require('./Project')(sequelize);
+const ProjectMember = require('./ProjectMember')(sequelize);
+
+// Project <-> Users (Memberships & Creator)
+Project.belongsTo(User, { foreignKey: 'createdById', as: 'createdBy' });
+Project.hasMany(ProjectMember, { foreignKey: 'projectId', as: 'memberships' });
+ProjectMember.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
+ProjectMember.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+ProjectMember.belongsTo(User, { foreignKey: 'addedById', as: 'addedBy' });
+User.hasMany(ProjectMember, { foreignKey: 'userId', as: 'projectMemberships' });
+Project.belongsToMany(User, {
+  through: ProjectMember,
+  foreignKey: 'projectId',
+  otherKey: 'userId',
+  as: 'members',
+});
+User.belongsToMany(Project, {
+  through: ProjectMember,
+  foreignKey: 'userId',
+  otherKey: 'projectId',
+  as: 'projects',
+});
+
+// Project <-> Scoped Entities
+Project.hasMany(Ticket, { foreignKey: 'projectId', as: 'tickets' });
+Ticket.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
+Project.hasMany(Release, { foreignKey: 'projectId', as: 'releases' });
+Release.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
+Project.hasMany(Activity, { foreignKey: 'projectId', as: 'activities' });
+Activity.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
+Project.hasMany(Notification, { foreignKey: 'projectId', as: 'notifications' });
+Notification.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
+Project.hasOne(WhatsappSettings, { foreignKey: 'projectId', as: 'whatsappSettings' });
+WhatsappSettings.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
+Project.hasMany(WhatsappOutbox, { foreignKey: 'projectId', as: 'whatsappOutbox' });
+WhatsappOutbox.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
 
 // Ticket <-> User (Reporter & Ordered Assignees)
 User.hasMany(Ticket, { foreignKey: 'reporterId', as: 'reportedTickets' });
@@ -110,4 +146,6 @@ module.exports = {
   WhatsappAuthCred,
   WhatsappAuthKey,
   WhatsappOutbox,
+  Project,
+  ProjectMember,
 };

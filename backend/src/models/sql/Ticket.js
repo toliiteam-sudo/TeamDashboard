@@ -18,8 +18,12 @@ module.exports = (sequelize) =>
       sequenceNumber: {
         type: DataTypes.INTEGER.UNSIGNED,
         allowNull: false,
-        unique: true,
         field: 'sequence_number',
+      },
+      projectId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        field: 'project_id',
       },
       title: {
         type: DataTypes.STRING(255),

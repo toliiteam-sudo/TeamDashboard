@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
@@ -12,8 +12,9 @@ import { QuickCreateModal } from '../components/tickets/QuickCreateModal';
 import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
 import { KanbanCalendarView } from '../components/kanban/KanbanCalendarView';
 import { useAuth } from '../context/AuthContext';
+import { useProject } from '../context/ProjectContext';
 import { formatShortDate, isTicketOverdue, TICKET_TYPES } from '../utils/formatters';
-import { hasRole, isUserAssigned } from '../utils/permissions';
+import { isUserAssigned } from '../utils/permissions';
 import { api } from '../services/api';
 import './KanbanBoardPage.css';
 
@@ -56,6 +57,8 @@ function formatCardMetaRight(ticket) {
 export function KanbanBoardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { activeProjectId, projectModules, capabilities } = useProject();
+  const abortRef = useRef(null);
 
   const [tickets, setTickets] = useState([]);
   const [users, setUsers] = useState([]);
@@ -75,32 +78,66 @@ export function KanbanBoardPage() {
   const [sort, setSort] = useState('newest');
 
   const fetchBoard = useCallback(async () => {
+    if (!activeProjectId) {
+      setTickets([]);
+      setUsers([]);
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
       const [ticketRes, usersRes] = await Promise.all([
-        api.getTickets({
-          search,
-          assignee,
-          priority,
-          type: ticketType,
-          module: moduleName,
-          sort,
-          limit: 100,
-        }),
-        api.getUsers(),
+        api.getTickets(
+          {
+            search,
+            assignee,
+            priority,
+            type: ticketType,
+            module: moduleName,
+            sort,
+            limit: 100,
+          },
+          { signal: controller.signal }
+        ),
+        api.getUsers({ projectId: activeProjectId }, { signal: controller.signal }),
       ]);
+      if (controller.signal.aborted) return;
       setTickets(ticketRes.tickets || []);
       setUsers(usersRes.users || []);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Unable to load Kanban board.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, [search, assignee, priority, ticketType, moduleName, sort]);
+  }, [activeProjectId, search, assignee, priority, ticketType, moduleName, sort]);
+
+  useEffect(() => {
+    setTickets([]);
+    setUsers([]);
+    setSelectedTicket(null);
+    setQuickCreateOpen(false);
+    setDraggedId(null);
+    setAssignee('ALL');
+    setModuleName('ALL');
+  }, [activeProjectId]);
 
   useEffect(() => {
     fetchBoard();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [fetchBoard]);
 
   const grouped = useMemo(() => {
@@ -118,7 +155,12 @@ export function KanbanBoardPage() {
     setDraggedId(null);
     if (!moving || moving.status === targetStatus) return;
 
-    if (targetStatus === 'VERIFIED' && !hasRole(user, 'Tester')) {
+    if (!capabilities.canWriteWork) {
+      setError('This project is read-only for your role or is archived.');
+      return;
+    }
+
+    if (targetStatus === 'VERIFIED' && !capabilities.canVerifyQa) {
       setError('Verification restricted. Only authorized testers can verify a ticket.');
       return;
     }
@@ -127,7 +169,7 @@ export function KanbanBoardPage() {
     const isQaReturn =
       targetStatus === 'IN PROGRESS' &&
       (moving.status === 'DONE' || moving.status === 'VERIFIED') &&
-      hasRole(user, 'Tester');
+      capabilities.canVerifyQa;
 
     if (targetStatus === 'DONE' && !assigned) {
       setError('Only assigned team members can complete this task.');
@@ -184,9 +226,11 @@ export function KanbanBoardPage() {
               Calendar
             </button>
           </div>
-          <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
-            + Create Ticket
-          </Button>
+          {capabilities.canWriteWork && (
+            <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
+              + Create Ticket
+            </Button>
+          )}
         </div>
       </div>
 
@@ -237,14 +281,7 @@ export function KanbanBoardPage() {
             onChange={(e) => setModuleName(e.target.value)}
             options={[
               { value: 'ALL', label: 'Module' },
-              'Authentication',
-              'Booking',
-              'Payments',
-              'Activities',
-              'Community',
-              'Cafe',
-              'Profile',
-              'Notifications',
+              ...projectModules,
             ]}
           />
           <Select
@@ -392,7 +429,7 @@ export function KanbanBoardPage() {
                     );
                   })}
 
-                  {col.key === 'TODO' && (
+                  {col.key === 'TODO' && capabilities.canWriteWork && (
                     <button
                       type="button"
                       className="tolii-kanban-add-btn"
@@ -402,7 +439,7 @@ export function KanbanBoardPage() {
                     </button>
                   )}
 
-                  {col.key === 'DONE' && !hasRole(user, 'Tester') && (
+                  {col.key === 'DONE' && !capabilities.canVerifyQa && (
                     <div className="tolii-verification-restricted">
                       <div className="tolii-verification-restricted__title">
                         Verification restricted

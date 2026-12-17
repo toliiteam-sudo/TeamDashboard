@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
@@ -7,6 +7,7 @@ import { Select } from '../components/ui/Select';
 import { Avatar } from '../components/ui/Avatar';
 import { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import { WorkloadOverviewCard } from '../components/team/WorkloadOverviewCard';
+import { useProject } from '../context/ProjectContext';
 import { formatShortDate } from '../utils/formatters';
 import { api } from '../services/api';
 import './MemberWorkloadPage.css';
@@ -14,6 +15,8 @@ import './MemberWorkloadPage.css';
 export function MemberWorkloadPage() {
   const { memberId } = useParams();
   const navigate = useNavigate();
+  const { activeProjectId } = useProject();
+  const abortRef = useRef(null);
 
   const [members, setMembers] = useState([]);
   const [tickets, setTickets] = useState([]);
@@ -27,22 +30,46 @@ export function MemberWorkloadPage() {
   }, [memberId]);
 
   const loadData = useCallback(async () => {
+    if (!activeProjectId) {
+      setMembers([]);
+      setTickets([]);
+      setTotalTickets(0);
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
-      const res = await api.getTeamOverview();
+      const res = await api.getTeamOverview({ signal: controller.signal });
+      if (controller.signal.aborted) return;
       setMembers(res.members || []);
       setTickets(res.tickets || []);
       setTotalTickets(res.totalTickets || 0);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Unable to load member workload.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [activeProjectId]);
 
   useEffect(() => {
+    setMembers([]);
+    setTickets([]);
     loadData();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [loadData]);
 
   const activeMember = useMemo(

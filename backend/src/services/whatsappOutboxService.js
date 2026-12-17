@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
-const { WhatsappSettings, WhatsappOutbox } = require('../models/sql');
+const { WhatsappSettings, WhatsappOutbox, Project, Ticket } = require('../models/sql');
 const whatsappService = require('./whatsappService');
 
 const RETRY_DELAYS_MS = [15000, 60000, 300000, 900000, 1800000];
@@ -20,18 +20,58 @@ function getSendIntervalMs() {
   return process.env.NODE_ENV === 'test' ? 0 : 900;
 }
 
-async function getOrCreateWhatsappSettings() {
-  const [settings] = await WhatsappSettings.findOrCreate({
-    where: { settingKey: 'default' },
-    defaults: { settingKey: 'default' },
+async function getOrCreateWhatsappSettings(projectId = null) {
+  const numericProjectId = projectId ? Number(projectId) : null;
+  if (!numericProjectId) {
+    const [settings] = await WhatsappSettings.findOrCreate({
+      where: { settingKey: 'default' },
+      defaults: { settingKey: 'default' },
+    });
+    return settings;
+  }
+
+  let settings = await WhatsappSettings.findOne({
+    where: { projectId: numericProjectId },
   });
-  return settings;
+  if (settings) return settings;
+
+  const project = await Project.findByPk(numericProjectId, {
+    attributes: ['id', 'projectKey'],
+  });
+  if (project && project.projectKey === 'TOLII') {
+    const legacyDefault = await WhatsappSettings.findOne({
+      where: { settingKey: 'default' },
+    });
+    if (legacyDefault) {
+      if (legacyDefault.projectId == null) {
+        await legacyDefault.update({ projectId: project.id });
+      }
+      return legacyDefault;
+    }
+  }
+
+  const settingKey =
+    project && project.projectKey === 'TOLII' ? 'default' : `project:${numericProjectId}`;
+  const [created] = await WhatsappSettings.findOrCreate({
+    where: { settingKey },
+    defaults: { settingKey, projectId: numericProjectId, isEnabled: false },
+  });
+  if (created.projectId == null) {
+    await created.update({ projectId: numericProjectId });
+  }
+  return created;
 }
 
-function buildDedupeHash({ eventType, ticketId = null, actorId = null, summary = '' }) {
+function buildDedupeHash({
+  projectId = null,
+  eventType,
+  ticketId = null,
+  actorId = null,
+  summary = '',
+}) {
   return crypto
     .createHash('sha256')
-    .update(`${eventType}|${ticketId || ''}|${actorId || ''}|${summary}`)
+    .update(`${projectId || ''}|${eventType}|${ticketId || ''}|${actorId || ''}|${summary}`)
     .digest('hex');
 }
 
@@ -53,6 +93,7 @@ function isAutomatedSendingAllowed(settings, toggleKey = null) {
  * Never throws back into callers so ticket/release flows cannot break.
  */
 async function enqueueWhatsappEvent({
+  projectId = null,
   eventKey,
   eventType,
   toggleKey = null,
@@ -67,12 +108,41 @@ async function enqueueWhatsappEvent({
   try {
     if (!eventKey || !eventType || !messageText) return null;
 
-    const settings = await getOrCreateWhatsappSettings();
+    let resolvedProjectId = projectId ? Number(projectId) : null;
+
+    if (ticketId) {
+      const ticketRow = await Ticket.findByPk(ticketId, {
+        attributes: ['id', 'projectId'],
+      });
+      if (ticketRow) {
+        if (resolvedProjectId && Number(ticketRow.projectId) !== resolvedProjectId) {
+          console.error(
+            `[whatsappOutbox] Refusing enqueue: ticket #${ticketId} project (${ticketRow.projectId}) != event project (${resolvedProjectId})`
+          );
+          return null;
+        }
+        resolvedProjectId = Number(ticketRow.projectId);
+      } else if (!resolvedProjectId) {
+        return null;
+      }
+    }
+
+    if (resolvedProjectId) {
+      const project = await Project.findByPk(resolvedProjectId, {
+        attributes: ['id', 'status'],
+      });
+      if (!project || project.status === 'Archived') {
+        return null;
+      }
+    }
+
+    const settings = await getOrCreateWhatsappSettings(resolvedProjectId);
     if (!isAutomatedSendingAllowed(settings, toggleKey)) {
       return null;
     }
 
     const dedupeHash = buildDedupeHash({
+      projectId: resolvedProjectId,
       eventType,
       ticketId,
       actorId,
@@ -82,6 +152,7 @@ async function enqueueWhatsappEvent({
     const recentWindowStart = new Date(Date.now() - DEDUPE_WINDOW_MS);
     const recentDup = await WhatsappOutbox.findOne({
       where: {
+        projectId: resolvedProjectId,
         dedupeHash,
         createdAt: { [Op.gte]: recentWindowStart },
         status: { [Op.in]: ['pending', 'processing', 'sent'] },
@@ -98,6 +169,7 @@ async function enqueueWhatsappEvent({
       : [];
 
     const row = await WhatsappOutbox.create({
+      projectId: resolvedProjectId,
       eventKey: String(eventKey).slice(0, 191),
       dedupeHash,
       eventType,
@@ -261,8 +333,9 @@ function stopOutboxWorker() {
   }
 }
 
-async function retryOutboxItem(id) {
-  const item = await WhatsappOutbox.findByPk(id);
+async function retryOutboxItem(id, projectId = null) {
+  const where = projectId ? { id, projectId: Number(projectId) } : { id };
+  const item = await WhatsappOutbox.findOne({ where });
   if (!item) return null;
   await item.update({
     status: 'pending',
@@ -274,9 +347,11 @@ async function retryOutboxItem(id) {
   return item;
 }
 
-async function getOutboxSummary(limit = 25) {
+async function getOutboxSummary(limit = 25, projectId = null) {
+  const where = projectId ? { projectId: Number(projectId) } : {};
   const [countsRaw, recent] = await Promise.all([
     WhatsappOutbox.findAll({
+      where,
       attributes: [
         'status',
         [WhatsappOutbox.sequelize.fn('COUNT', WhatsappOutbox.sequelize.col('id')), 'count'],
@@ -285,6 +360,7 @@ async function getOutboxSummary(limit = 25) {
       raw: true,
     }),
     WhatsappOutbox.findAll({
+      where,
       order: [['id', 'DESC']],
       limit,
     }),
@@ -299,6 +375,7 @@ async function getOutboxSummary(limit = 25) {
     stats,
     recent: recent.map((r) => ({
       id: r.id,
+      projectId: r.projectId ?? null,
       eventType: r.eventType,
       ticketCode: r.ticketCode,
       targetJid: r.targetJid,

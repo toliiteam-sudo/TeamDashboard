@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
@@ -7,6 +7,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { ReleaseStatusBadge } from '../components/ui/Badge';
 import { Input, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
+import { useProject } from '../context/ProjectContext';
 import { api } from '../services/api';
 import './ReleasesPage.css';
 
@@ -22,6 +23,8 @@ function formatReleaseDate(dateVal) {
 
 export function ReleasesPage() {
   const navigate = useNavigate();
+  const { activeProjectId, activeProject, capabilities } = useProject();
+  const abortRef = useRef(null);
   const [releases, setReleases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,24 +43,50 @@ export function ReleasesPage() {
   });
 
   const loadReleases = useCallback(async () => {
+    if (!activeProjectId) {
+      setReleases([]);
+      setAvailableTickets([]);
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
       const [res, ticketsRes] = await Promise.all([
-        api.getReleases(),
-        api.getTickets({ limit: 50, sort: 'newest' }),
+        api.getReleases({ signal: controller.signal }),
+        api.getTickets({ limit: 50, sort: 'newest' }, { signal: controller.signal }),
       ]);
+      if (controller.signal.aborted) return;
       setReleases(res.releases || []);
       setAvailableTickets(ticketsRes.tickets || []);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Unable to load releases.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [activeProjectId]);
 
   useEffect(() => {
+    setReleases([]);
+    setAvailableTickets([]);
+    setSelectedRelease(null);
+    setAddOpen(false);
+    setSelectedTicketIds([]);
     loadReleases();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [loadReleases]);
 
   const currentRelease =
@@ -79,7 +108,7 @@ export function ReleasesPage() {
     setError('');
     try {
       await api.createRelease({
-        name: form.name.trim() || `TOLII v${form.version.trim()}`,
+        name: form.name.trim() || `${activeProject?.projectKey || 'Project'} v${form.version.trim()}`,
         version: form.version.trim(),
         buildNumber: Number(form.buildNumber),
         apkUrl: form.apkUrl.trim() || '#',
@@ -107,11 +136,13 @@ export function ReleasesPage() {
             Manage Flutter builds and share APK releases with the team.
           </p>
         </div>
-        <div className="tolii-page-actions">
-          <Button variant="primary" size="md" onClick={() => setAddOpen(true)}>
-            + Add New Release
-          </Button>
-        </div>
+        {capabilities.canWriteWork && (
+          <div className="tolii-page-actions">
+            <Button variant="primary" size="md" onClick={() => setAddOpen(true)}>
+              + Add New Release
+            </Button>
+          </div>
+        )}
       </div>
 
       {error && <div className="tolii-error-banner">{error}</div>}
@@ -133,7 +164,7 @@ export function ReleasesPage() {
               </div>
 
               <h2 className="tolii-featured-release__title">
-                {currentRelease.name || `TOLII v${currentRelease.version}`}
+                {currentRelease.name || `${activeProject?.projectKey || 'Project'} v${currentRelease.version}`}
               </h2>
 
               <div className="tolii-featured-release__meta">
@@ -206,7 +237,7 @@ export function ReleasesPage() {
                           style={{ cursor: 'pointer' }}
                           onClick={() => navigate(`/releases/${rel._id}`)}
                         >
-                          {rel.name || `TOLII v${rel.version}`}
+                          {rel.name || `${activeProject?.projectKey || 'Project'} v${rel.version}`}
                         </span>
                       </td>
                       <td className="tolii-tickets-table__title">{rel.version}</td>
@@ -236,7 +267,7 @@ export function ReleasesPage() {
                           >
                             Details
                           </Button>
-                          {rel.status === 'Current' && (
+                          {rel.status === 'Current' && capabilities.canWriteWork && (
                             <Button
                               variant="secondary"
                               size="sm"
@@ -314,7 +345,7 @@ export function ReleasesPage() {
           </div>
           <Input
             label="Release name"
-            placeholder="e.g. TOLII v1.2.1 (optional)"
+            placeholder={`e.g. ${activeProject?.projectKey || 'PROJ'} v1.2.1 (optional)`}
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           />

@@ -1,6 +1,8 @@
 import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useProject } from '../../context/ProjectContext';
+import { canSeeProjectsNav } from '../../utils/projectManagement';
 import { Avatar } from '../ui/Avatar';
 import {
   DashboardIcon,
@@ -27,11 +29,38 @@ const MANAGEMENT_LINKS = [
 
 export function Sidebar({ mobileOpen, onCloseMobile }) {
   const { user, signOut } = useAuth();
+  const {
+    projects,
+    activeProject,
+    activeProjectId,
+    projectsLoading,
+    projectsError,
+    isArchived,
+    selectProject,
+  } = useProject();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
     signOut();
     navigate('/login');
+  };
+
+  const handleProjectChange = (e) => {
+    const nextId = e.target.value;
+    if (!nextId || nextId === activeProjectId) return;
+    const switched = selectProject(nextId);
+    if (!switched) return;
+
+    const path = location.pathname;
+    if (path.startsWith('/tickets/') && path !== '/tickets/new') {
+      navigate('/tickets', { replace: true });
+    } else if (path.startsWith('/releases/')) {
+      navigate('/releases', { replace: true });
+    } else if (path.startsWith('/team/')) {
+      navigate('/team', { replace: true });
+    }
+    onCloseMobile?.();
   };
 
   return (
@@ -41,11 +70,50 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
       )}
       <aside className={`tolii-sidebar ${mobileOpen ? 'tolii-sidebar--open' : ''}`}>
         <div className="tolii-sidebar__brand">
-          <div className="tolii-brand-mark">T</div>
-          <div className="tolii-brand-text">
-            <span className="tolii-brand-title">TOLII</span>
-            <span className="tolii-brand-sub">Team Workspace</span>
+          <div className="tolii-brand-mark">
+            {activeProject?.projectKey ? activeProject.projectKey.charAt(0) : 'T'}
           </div>
+          <div className="tolii-brand-text">
+            <span className="tolii-brand-title">{activeProject?.name || 'Team Workspace'}</span>
+            <span className="tolii-brand-sub">
+              {activeProject
+                ? `${activeProject.projectKey}${isArchived ? ' · Archived' : ''}`
+                : 'Multi-Project Workspace'}
+            </span>
+          </div>
+        </div>
+
+        <div className="tolii-project-switcher">
+          <label htmlFor="tolii-project-select" className="tolii-project-switcher__label">
+            ACTIVE PROJECT
+          </label>
+          {projectsLoading && projects.length === 0 ? (
+            <div className="tolii-project-switcher__state">Loading projects...</div>
+          ) : projectsError && projects.length === 0 ? (
+            <div className="tolii-project-switcher__state tolii-project-switcher__state--error">
+              Unable to load projects
+            </div>
+          ) : projects.length === 0 ? (
+            <div className="tolii-project-switcher__state">No accessible projects</div>
+          ) : (
+            <select
+              id="tolii-project-select"
+              className="tolii-project-switcher__select"
+              value={activeProjectId || ''}
+              onChange={handleProjectChange}
+              aria-label="Select active project"
+            >
+              {projects.map((p) => {
+                const pid = String(p.id ?? p._id);
+                const statusSuffix = p.status === 'Archived' ? ' [Archived]' : '';
+                return (
+                  <option key={pid} value={pid}>
+                    {p.name} ({p.projectKey}){statusSuffix}
+                  </option>
+                );
+              })}
+            </select>
+          )}
         </div>
 
         <nav className="tolii-sidebar__nav" aria-label="Workspace navigation">
@@ -72,7 +140,12 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
 
           <div className="tolii-nav-section">
             <div className="tolii-nav-section__label">MANAGEMENT</div>
-            {MANAGEMENT_LINKS.map((item) => {
+            {[
+              ...(canSeeProjectsNav(user, projects)
+                ? [{ to: '/projects', label: 'Projects', icon: DashboardIcon }]
+                : []),
+              ...MANAGEMENT_LINKS,
+            ].map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink

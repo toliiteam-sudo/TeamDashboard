@@ -20,8 +20,12 @@ module.exports = (sequelize) =>
       buildNumber: {
         type: DataTypes.INTEGER.UNSIGNED,
         allowNull: false,
-        unique: true,
         field: 'build_number',
+      },
+      projectId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        field: 'project_id',
       },
       platform: {
         type: DataTypes.STRING(64),

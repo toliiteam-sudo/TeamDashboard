@@ -10,6 +10,7 @@ import { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { WorkloadOverviewCard } from '../components/team/WorkloadOverviewCard';
 import { useAuth } from '../context/AuthContext';
+import { useProject } from '../context/ProjectContext';
 import { formatShortDate } from '../utils/formatters';
 import { hasRole } from '../utils/permissions';
 import { api } from '../services/api';
@@ -18,7 +19,9 @@ import './TeamPage.css';
 export function TeamPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { activeProjectId } = useProject();
   const tableRef = useRef(null);
+  const abortRef = useRef(null);
 
   const [members, setMembers] = useState([]);
   const [tickets, setTickets] = useState([]);
@@ -38,22 +41,47 @@ export function TeamPage() {
   const [inviteNotice, setInviteNotice] = useState('');
 
   const loadTeam = useCallback(async () => {
+    if (!activeProjectId) {
+      setMembers([]);
+      setTickets([]);
+      setTotalTickets(0);
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
-      const res = await api.getTeamOverview();
+      const res = await api.getTeamOverview({ signal: controller.signal });
+      if (controller.signal.aborted) return;
       setMembers(res.members || []);
       setTickets(res.tickets || []);
       setTotalTickets(res.totalTickets || 0);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Unable to load team overview.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [activeProjectId]);
 
   useEffect(() => {
+    setMembers([]);
+    setTickets([]);
+    setMemberFilter('ALL');
     loadTeam();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [loadTeam]);
 
   const filteredTickets = useMemo(() => {

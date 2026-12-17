@@ -16,6 +16,11 @@ module.exports = (sequelize) =>
         defaultValue: 'default',
         field: 'setting_key',
       },
+      projectId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        field: 'project_id',
+      },
       isEnabled: {
         type: DataTypes.BOOLEAN,
         allowNull: false,

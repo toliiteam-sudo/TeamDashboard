@@ -9,6 +9,7 @@ import { isRichTextEmpty } from '../utils/richText';
 import { Select } from '../components/ui/Select';
 import { UploadArrowIcon } from '../components/ui/Icons';
 import { useAuth } from '../context/AuthContext';
+import { useProject } from '../context/ProjectContext';
 import { formatFileSize, TICKET_TYPES } from '../utils/formatters';
 import { api } from '../services/api';
 import './CreateTicketPage.css';
@@ -17,6 +18,7 @@ export function CreateTicketPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
+  const { activeProjectId, activeProject, projectModules, capabilities, isArchived } = useProject();
   const fileInputRef = useRef(null);
   const assigneeDropdownRef = useRef(null);
 
@@ -45,13 +47,27 @@ export function CreateTicketPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!activeProjectId) return;
+    const controller = new AbortController();
+    setParentId('');
+    setSelectedAssignees([]);
+    setModuleName((prev) => (projectModules.includes(prev) ? prev : projectModules[0] || 'General'));
+
+    const projectDefaultPriority = String(activeProject?.defaultPriority || '').toUpperCase();
+    if (['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(projectDefaultPriority)) {
+      setPriority(projectDefaultPriority);
+    }
+
     api
-      .getUsers()
-      .then((res) => setUsers(res.users || []))
+      .getUsers({ projectId: activeProjectId }, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) setUsers(res.users || []);
+      })
       .catch(() => {});
     api
-      .getTickets({ limit: 100 })
+      .getTickets({ limit: 100 }, { signal: controller.signal })
       .then((res) => {
+        if (controller.signal.aborted) return;
         const validParents = (res.tickets || []).filter((t) => t.type !== 'Subtask');
         setParentOptions(validParents);
         const paramParent = searchParams.get('parent');
@@ -63,16 +79,21 @@ export function CreateTicketPage() {
         }
       })
       .catch(() => {});
-    api
-      .getSettings()
-      .then((res) => {
-        const def = String(res.settings?.defaultPriority || '').toUpperCase();
-        if (['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(def)) {
-          setPriority(def);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    if (!['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(projectDefaultPriority)) {
+      api
+        .getSettings({ signal: controller.signal })
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          const def = String(res.settings?.defaultPriority || '').toUpperCase();
+          if (['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(def)) {
+            setPriority(def);
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => controller.abort();
+  }, [activeProjectId, activeProject, projectModules, searchParams]);
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -153,6 +174,20 @@ export function CreateTicketPage() {
 
       {error && <div className="tolii-error-banner">{error}</div>}
 
+      {!capabilities.canWriteWork ? (
+        <Card>
+          <div className="tolii-state-message" style={{ padding: '24px' }}>
+            {isArchived
+              ? 'This project is archived and read-only. New tickets cannot be created.'
+              : 'Your role in this project is read-only. You do not have permission to create tickets.'}
+            <div style={{ marginTop: '14px' }}>
+              <Button variant="secondary" onClick={() => navigate('/tickets')}>
+                Back to All Tickets
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : (
       <div className="tolii-create-grid">
         <form
           className="tolii-create-main"
@@ -211,16 +246,7 @@ export function CreateTicketPage() {
                 required
                 value={moduleName}
                 onChange={(e) => setModuleName(e.target.value)}
-                options={[
-                  'Booking',
-                  'Authentication',
-                  'Payments',
-                  'Activities',
-                  'Community',
-                  'Cafe',
-                  'Profile',
-                  'Notifications',
-                ]}
+                options={projectModules}
               />
             </div>
 
@@ -496,6 +522,7 @@ export function CreateTicketPage() {
           </Card>
         </aside>
       </div>
+      )}
     </AppShell>
   );
 }
