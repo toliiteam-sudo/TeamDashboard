@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
@@ -11,6 +11,7 @@ import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
 import { WorkloadOverviewCard } from '../components/team/WorkloadOverviewCard';
 import { CheckIcon, ClockIcon, CubeIcon, KanbanIcon, ListIcon } from '../components/ui/Icons';
 import { useAuth } from '../context/AuthContext';
+import { useProject } from '../context/ProjectContext';
 import {
   APP_TIMEZONE,
   formatDeadlineRelative,
@@ -76,28 +77,54 @@ function DonutChart({ distribution, total }) {
 export function DashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { activeProjectId, activeProject, capabilities } = useProject();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState(null);
+  const abortRef = useRef(null);
 
   const loadDashboard = useCallback(async () => {
+    if (!activeProjectId) {
+      setData(null);
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
-      const res = await api.getDashboard();
+      const res = await api.getDashboard({ signal: controller.signal });
+      if (controller.signal.aborted) return;
       setData(res);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Unable to load dashboard.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [activeProjectId]);
 
   useEffect(() => {
+    setData(null);
+    setQuickCreateOpen(false);
+    setReleaseNotesOpen(false);
+    setSelectedTicket(null);
     loadDashboard();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [loadDashboard]);
 
   const kpis = data?.kpis || { total: 0, todo: 0, inProgress: 0, done: 0, verified: 0, overdue: 0 };
@@ -127,7 +154,7 @@ export function DashboardPage() {
         <div>
           <h1 className="tolii-page-title">Dashboard</h1>
           <p className="tolii-page-subtitle">
-            Overview of TOLII development and testing activities.
+            Overview of {activeProject?.name || 'project'} development and testing activities.
           </p>
         </div>
 
@@ -141,12 +168,16 @@ export function DashboardPage() {
               timeZone: APP_TIMEZONE,
             })}
           </Button>
-          <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
-            + Create Ticket
-          </Button>
-          <Button variant="secondary" size="md" onClick={() => setQuickCreateOpen(true)}>
-            Quick create
-          </Button>
+          {capabilities.canWriteWork && (
+            <>
+              <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
+                + Create Ticket
+              </Button>
+              <Button variant="secondary" size="md" onClick={() => setQuickCreateOpen(true)}>
+                Quick create
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -431,7 +462,7 @@ export function DashboardPage() {
                 {release ? (
                   <>
                     <div className="tolii-release-card__version">
-                      {release.name || `TOLII v${release.version}`}
+                      {release.name || `${activeProject?.projectKey || 'Project'} v${release.version}`}
                     </div>
                     <div className="tolii-release-card__meta">
                       Build {release.buildNumber} ·{' '}
@@ -524,7 +555,10 @@ export function DashboardPage() {
             <div className="tolii-recent-tickets">
               {(data?.recentTickets || []).length === 0 ? (
                 <div className="tolii-state-message" style={{ padding: '18px 0' }}>
-                  No tickets created yet. Click + Create Ticket to create TOLII-001.
+                  No tickets created yet.
+                  {capabilities.canWriteWork
+                    ? ` Click + Create Ticket to create ${activeProject?.projectKey || 'the first'}-001.`
+                    : ''}
                 </div>
               ) : (
                 (data?.recentTickets || []).map((t) => {

@@ -6,7 +6,13 @@ const {
   Ticket,
   TicketAssignee,
   Notification,
+  ProjectMember,
 } = require('../models/sql');
+const {
+  resolveOptionalProjectContext,
+  getAuthorizedProjectIdsForUser,
+} = require('../middleware/projectContext');
+const { isGlobalAdmin } = require('../utils/rolePermissions');
 const {
   serializeUser,
   serializeTicket,
@@ -17,29 +23,68 @@ const { SUPPORTED_ROLES, hasRole } = require('../utils/rolePermissions');
 const { emitTeamMemberEvent } = require('../services/whatsappEventService');
 const { normalizeWhatsappDigits } = require('../utils/whatsappMessageFormatter');
 
-const getUsers = async (_req, res, next) => {
+const getUsers = async (req, res, next) => {
   try {
+    const ctx = await resolveOptionalProjectContext(req);
+    if (ctx.provided) {
+      const memberships = await ProjectMember.findAll({
+        where: { projectId: ctx.project.id },
+        include: [
+          {
+            model: User,
+            as: 'user',
+            where: { isActive: true },
+          },
+        ],
+        order: [['userId', 'ASC']],
+      });
+      return res.json({
+        users: memberships
+          .map((m) =>
+            m.user
+              ? {
+                  ...serializeUser(m.user),
+                  projectRole: m.projectRole,
+                }
+              : null
+          )
+          .filter(Boolean),
+      });
+    }
+
     const users = await User.findAll({
       where: { isActive: true },
       order: [['id', 'ASC']],
     });
-    res.json({ users: users.map(serializeUser) });
+    return res.json({ users: users.map(serializeUser) });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
-const getTeamOverview = async (_req, res, next) => {
+const getTeamOverview = async (req, res, next) => {
   try {
+    const ctx = await resolveOptionalProjectContext(req);
+    if (!ctx.provided) {
+      return res.status(400).json({ message: 'Project context is required.' });
+    }
+    const projectId = ctx.project.id;
     const referenceNow = new Date();
     referenceNow.setUTCHours(0, 0, 0, 0);
-    const [usersRaw, ticketsRaw] = await Promise.all([
-      User.findAll({
-        where: { isActive: true },
-        order: [['id', 'ASC']],
+    const [membershipsRaw, ticketsRaw] = await Promise.all([
+      ProjectMember.findAll({
+        where: { projectId },
+        include: [
+          {
+            model: User,
+            as: 'user',
+            where: { isActive: true },
+          },
+        ],
+        order: [['userId', 'ASC']],
       }),
       Ticket.findAll({
-        where: { status: { [Op.ne]: 'DRAFT' } },
+        where: { projectId, status: { [Op.ne]: 'DRAFT' } },
         include: [
           { model: User, as: 'reporter' },
           {
@@ -52,7 +97,7 @@ const getTeamOverview = async (_req, res, next) => {
       }),
     ]);
 
-    const users = usersRaw.map(serializeUser);
+    const users = membershipsRaw.map((m) => serializeUser(m.user)).filter(Boolean);
     const tickets = ticketsRaw.map(serializeTicket);
     const { members, distinctTickets, summary } = buildMemberWorkload(
       users,
@@ -60,14 +105,20 @@ const getTeamOverview = async (_req, res, next) => {
       referenceNow
     );
 
-    res.json({
+    return res.json({
+      project: {
+        id: ctx.project.id,
+        projectKey: ctx.project.projectKey,
+        name: ctx.project.name,
+        status: ctx.project.status,
+      },
       members,
       totalTickets: summary.totalTickets,
       summary,
       tickets: distinctTickets,
     });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
@@ -144,20 +195,37 @@ const inviteMember = async (req, res, next) => {
 
 const getNotifications = async (req, res, next) => {
   try {
+    const ctx = await resolveOptionalProjectContext(req);
+    let where;
+    if (ctx.provided) {
+      where = { userId: req.user.id, projectId: ctx.project.id };
+    } else if (isGlobalAdmin(req.user)) {
+      where = { userId: req.user.id };
+    } else {
+      const authorizedProjectIds = await getAuthorizedProjectIdsForUser(req.user);
+      where = {
+        userId: req.user.id,
+        [Op.or]: [
+          { projectId: null },
+          ...(authorizedProjectIds.length > 0 ? [{ projectId: authorizedProjectIds }] : []),
+        ],
+      };
+    }
+
     const [notifications, unreadCount] = await Promise.all([
       Notification.findAll({
-        where: { userId: req.user.id },
+        where,
         order: [['createdAt', 'DESC']],
         limit: 50,
       }),
       Notification.count({
-        where: { userId: req.user.id, read: false },
+        where: { ...where, read: false },
       }),
     ]);
     const serialized = notifications.map(serializeNotification);
-    res.json({ notifications: serialized, unreadCount });
+    return res.json({ notifications: serialized, unreadCount });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
@@ -168,6 +236,7 @@ const markNotificationRead = async (req, res, next) => {
       return res.status(404).json({ message: 'Notification not found.' });
     }
 
+    const ctx = await resolveOptionalProjectContext(req);
     const notification = await Notification.findOne({
       where: { id: notifId, userId: req.user.id },
     });
@@ -175,22 +244,50 @@ const markNotificationRead = async (req, res, next) => {
       return res.status(404).json({ message: 'Notification not found.' });
     }
 
+    if (ctx.provided && notification.projectId !== ctx.project.id) {
+      return res.status(403).json({ message: 'Notification does not belong to this project.' });
+    }
+
+    if (notification.projectId !== null && !isGlobalAdmin(req.user)) {
+      const membership = await ProjectMember.findOne({
+        where: { projectId: notification.projectId, userId: req.user.id },
+      });
+      if (!membership) {
+        return res.status(403).json({ message: 'You do not have access to this project.' });
+      }
+    }
+
     await notification.update({ read: true });
-    res.json({ notification: serializeNotification(notification) });
+    return res.json({ notification: serializeNotification(notification) });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
 const markAllNotificationsRead = async (req, res, next) => {
   try {
-    await Notification.update(
-      { read: true },
-      { where: { userId: req.user.id, read: false } }
-    );
-    res.json({ message: 'All notifications marked as read.' });
+    const ctx = await resolveOptionalProjectContext(req);
+    let where;
+    if (ctx.provided) {
+      where = { userId: req.user.id, projectId: ctx.project.id, read: false };
+    } else if (isGlobalAdmin(req.user)) {
+      where = { userId: req.user.id, read: false };
+    } else {
+      const authorizedProjectIds = await getAuthorizedProjectIdsForUser(req.user);
+      where = {
+        userId: req.user.id,
+        read: false,
+        [Op.or]: [
+          { projectId: null },
+          ...(authorizedProjectIds.length > 0 ? [{ projectId: authorizedProjectIds }] : []),
+        ],
+      };
+    }
+
+    await Notification.update({ read: true }, { where });
+    return res.json({ message: 'All notifications marked as read.' });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 

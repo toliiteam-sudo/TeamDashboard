@@ -26,6 +26,11 @@ module.exports = (sequelize) =>
         allowNull: false,
         field: 'event_type',
       },
+      projectId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        field: 'project_id',
+      },
       ticketId: {
         type: DataTypes.INTEGER.UNSIGNED,
         allowNull: true,

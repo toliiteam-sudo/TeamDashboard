@@ -1,9 +1,18 @@
-export function getBreadcrumbs({ pathname = '/', search = '', state = null, breadcrumb = '' }) {
-  const root = { label: 'Workspace', to: '/' };
+export function getBreadcrumbs({
+  pathname = '/',
+  search = '',
+  state = null,
+  breadcrumb = '',
+  rootLabel = 'Workspace',
+}) {
+  const root = { label: rootLabel, to: '/' };
   const currentUrl = `${pathname}${search || ''}`;
 
   if (pathname === '/') {
     return [root, { label: 'Dashboard', to: '/' }];
+  }
+  if (pathname === '/projects') {
+    return [root, { label: 'Projects', to: '/projects' }];
   }
   if (pathname === '/kanban') {
     return [root, { label: 'Board / Calendar', to: currentUrl }];

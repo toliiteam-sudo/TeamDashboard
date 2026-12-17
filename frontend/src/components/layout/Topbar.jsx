@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useProject } from '../../context/ProjectContext';
 import { Avatar } from '../ui/Avatar';
 import { BellIcon, MenuIcon, SearchIcon } from '../ui/Icons';
 import { getBreadcrumbs } from '../../utils/breadcrumbs';
@@ -9,6 +10,7 @@ import './Topbar.css';
 
 export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
   const { user } = useAuth();
+  const { activeProject, activeProjectId, isArchived } = useProject();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchValue, setSearchValue] = useState('');
@@ -23,7 +25,7 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
     let active = true;
     const fetchUnread = () => {
       api
-        .getNotifications()
+        .getNotifications(activeProjectId ? { projectId: activeProjectId } : {})
         .then((res) => {
           if (active) setUnreadCount(res.unreadCount || 0);
         })
@@ -45,7 +47,7 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
       active = false;
       window.removeEventListener('tolii:notifications-updated', handleNotifUpdated);
     };
-  }, [user, location.pathname]);
+  }, [user, location.pathname, activeProjectId]);
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -58,22 +60,28 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
   }, []);
 
   useEffect(() => {
+    setSearchResults([]);
+    setSearchOpen(false);
+  }, [activeProjectId]);
+
+  useEffect(() => {
     const q = searchValue.trim();
-    if (q.length < 2) {
+    if (q.length < 2 || !activeProjectId) {
       setSearchResults([]);
       setSearchLoading(false);
       return undefined;
     }
+    const controller = new AbortController();
     let active = true;
     setSearchLoading(true);
     const timer = setTimeout(() => {
       api
-        .getTickets({ search: q, limit: 6 })
+        .getTickets({ search: q, limit: 6 }, { signal: controller.signal })
         .then((res) => {
           if (active) setSearchResults(res.tickets || []);
         })
-        .catch(() => {
-          if (active) setSearchResults([]);
+        .catch((err) => {
+          if (active && err?.name !== 'AbortError') setSearchResults([]);
         })
         .finally(() => {
           if (active) setSearchLoading(false);
@@ -82,8 +90,9 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
     return () => {
       active = false;
       clearTimeout(timer);
+      controller.abort();
     };
-  }, [searchValue]);
+  }, [searchValue, activeProjectId]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -98,6 +107,7 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
     search: location.search,
     state: location.state,
     breadcrumb,
+    rootLabel: activeProject ? `${activeProject.name} (${activeProject.projectKey})` : 'Workspace',
   });
 
   return (
@@ -111,6 +121,17 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
         >
           <MenuIcon size={18} />
         </button>
+        {activeProject && (
+          <span
+            className={`tolii-topbar-project-pill ${
+              isArchived ? 'tolii-topbar-project-pill--archived' : ''
+            }`}
+            title={`${activeProject.name} (${activeProject.projectKey})`}
+          >
+            {activeProject.projectKey}
+            {isArchived ? ' · Archived' : ''}
+          </span>
+        )}
         <nav className="tolii-breadcrumb" aria-label="Breadcrumb">
           {breadcrumbs.map((crumb, idx) => {
             const isLast = idx === breadcrumbs.length - 1;

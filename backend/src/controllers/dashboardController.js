@@ -5,6 +5,7 @@ const {
   User,
   Release,
   Activity,
+  ProjectMember,
 } = require('../models/sql');
 const {
   serializeTicket,
@@ -16,15 +17,16 @@ const { buildMemberWorkload } = require('../utils/workloadStats');
 
 const getDashboardData = async (req, res, next) => {
   try {
+    const projectId = req.project.id;
     const referenceNow = new Date();
     referenceNow.setUTCHours(0, 0, 0, 0);
     const endOfToday = new Date(referenceNow);
     endOfToday.setUTCHours(23, 59, 59, 999);
 
-    const [allTicketsRaw, usersRaw, latestReleaseRaw, recentActivitiesRaw] =
+    const [allTicketsRaw, membershipsRaw, latestReleaseRaw, recentActivitiesRaw] =
       await Promise.all([
         Ticket.findAll({
-          where: { status: { [Op.ne]: 'DRAFT' } },
+          where: { projectId, status: { [Op.ne]: 'DRAFT' } },
           include: [
             { model: User, as: 'reporter' },
             {
@@ -38,16 +40,24 @@ const getDashboardData = async (req, res, next) => {
             ['sequenceNumber', 'DESC'],
           ],
         }),
-        User.findAll({
-          where: { isActive: true },
-          order: [['id', 'ASC']],
+        ProjectMember.findAll({
+          where: { projectId },
+          include: [
+            {
+              model: User,
+              as: 'user',
+              where: { isActive: true },
+            },
+          ],
+          order: [['userId', 'ASC']],
         }),
         Release.findOne({
-          where: { isCurrent: true },
+          where: { projectId, isCurrent: true },
           include: [{ model: User, as: 'createdBy' }],
           order: [['buildNumber', 'DESC']],
         }),
         Activity.findAll({
+          where: { projectId },
           include: [{ model: User, as: 'actor' }],
           order: [['createdAt', 'DESC']],
           limit: 4,
@@ -55,7 +65,7 @@ const getDashboardData = async (req, res, next) => {
       ]);
 
     const allTickets = allTicketsRaw.map(serializeTicket);
-    const users = usersRaw.map(serializeUser);
+    const users = membershipsRaw.map((m) => serializeUser(m.user)).filter(Boolean);
 
     const statusCounts = {
       TODO: 0,
@@ -127,6 +137,12 @@ const getDashboardData = async (req, res, next) => {
     };
 
     res.json({
+      project: {
+        id: req.project.id,
+        projectKey: req.project.projectKey,
+        name: req.project.name,
+        status: req.project.status,
+      },
       kpis: {
         total: allTickets.length,
         todo: statusCounts.TODO,

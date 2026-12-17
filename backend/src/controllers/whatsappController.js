@@ -1,13 +1,17 @@
+const { WhatsappSettings, WhatsappOutbox } = require('../models/sql');
 const whatsappService = require('../services/whatsappService');
 const {
   getOrCreateWhatsappSettings,
   getOutboxSummary,
   retryOutboxItem,
 } = require('../services/whatsappOutboxService');
+const { authorizeProjectForRecord } = require('../middleware/projectContext');
+const { isGlobalAdmin } = require('../utils/rolePermissions');
 const { getDashboardBaseUrl } = require('../utils/whatsappMessageFormatter');
 
 function serializeWhatsappSettings(settings) {
   return {
+    projectId: settings.projectId ?? null,
     isEnabled: Boolean(settings.isEnabled),
     selectedGroupJid: settings.selectedGroupJid || '',
     selectedGroupName: settings.selectedGroupName || '',
@@ -35,11 +39,12 @@ function serializeWhatsappSettings(settings) {
   };
 }
 
-const getWhatsappStatus = async (_req, res, next) => {
+const getWhatsappStatus = async (req, res, next) => {
   try {
+    const projectId = req.project.id;
     const [settings, outbox] = await Promise.all([
-      getOrCreateWhatsappSettings(),
-      getOutboxSummary(25),
+      getOrCreateWhatsappSettings(projectId),
+      getOutboxSummary(25, projectId),
     ]);
     const runtime = whatsappService.getRuntimeStatus();
     res.json({
@@ -68,14 +73,17 @@ const connectWhatsapp = async (_req, res, next) => {
 const disconnectWhatsapp = async (_req, res, next) => {
   try {
     const runtime = await whatsappService.disconnect({ clearAuth: true });
+    await WhatsappSettings.update(
+      {
+        isEnabled: false,
+        connectionStatus: 'disconnected',
+        connectedPhone: '',
+        connectedName: '',
+        lastError: '',
+      },
+      { where: {} }
+    );
     const settings = await getOrCreateWhatsappSettings();
-    await settings.update({
-      isEnabled: false,
-      connectionStatus: 'disconnected',
-      connectedPhone: '',
-      connectedName: '',
-      lastError: '',
-    });
     res.json({
       runtime,
       settings: serializeWhatsappSettings(settings),
@@ -104,7 +112,7 @@ const updateWhatsappConfig = async (req, res, next) => {
       eventPreferences,
     } = req.body || {};
 
-    const settings = await getOrCreateWhatsappSettings();
+    const settings = await getOrCreateWhatsappSettings(req.project.id);
     const updates = {};
 
     const nextGroupJid =
@@ -187,7 +195,7 @@ const updateWhatsappConfig = async (req, res, next) => {
 
 const sendTestWhatsappMessage = async (req, res, next) => {
   try {
-    const settings = await getOrCreateWhatsappSettings();
+    const settings = await getOrCreateWhatsappSettings(req.project.id);
     const requestedJid = req.body?.groupJid
       ? String(req.body.groupJid).trim()
       : settings.selectedGroupJid;
@@ -213,7 +221,7 @@ const sendTestWhatsappMessage = async (req, res, next) => {
     const testText =
       customNote ||
       [
-        '✅ *TOLII WHATSAPP AUTOMATION TEST*',
+        `✅ *${req.project.projectKey} WHATSAPP AUTOMATION TEST*`,
         '',
         `*Target Group:* ${displayGroup}`,
         `*Triggered By:* ${req.user.name}`,
@@ -250,7 +258,28 @@ const retryFailedOutboxItem = async (req, res, next) => {
     if (!Number.isInteger(itemId) || itemId <= 0) {
       return res.status(404).json({ message: 'Outbox item not found.' });
     }
-    const updated = await retryOutboxItem(itemId);
+
+    const existingItem = await WhatsappOutbox.findByPk(itemId);
+    if (!existingItem) {
+      return res.status(404).json({ message: 'Outbox item not found.' });
+    }
+
+    if (existingItem.projectId) {
+      const { capabilities } = await authorizeProjectForRecord(req, existingItem.projectId, {
+        requireActive: true,
+      });
+      if (!capabilities.canManageMembers) {
+        return res.status(403).json({
+          message: 'Project Admin or Global Administrator role required to retry outbox items.',
+        });
+      }
+    } else if (!isGlobalAdmin(req.user)) {
+      return res.status(403).json({
+        message: 'Only Global Administrators can retry workspace-level outbox items.',
+      });
+    }
+
+    const updated = await retryOutboxItem(itemId, existingItem.projectId);
     if (!updated) {
       return res.status(404).json({ message: 'Outbox item not found.' });
     }

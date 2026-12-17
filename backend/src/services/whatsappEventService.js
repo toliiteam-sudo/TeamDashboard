@@ -1,4 +1,4 @@
-const { WorkspaceSettings } = require('../models/sql');
+const { WorkspaceSettings, Project } = require('../models/sql');
 const { enqueueWhatsappEvent } = require('../services/whatsappOutboxService');
 const {
   stripHtmlToText,
@@ -17,8 +17,14 @@ const {
   formatTeamMemberChanged,
 } = require('../utils/whatsappMessageFormatter');
 
-async function getWorkspaceTitle() {
+async function getWorkspaceTitle(projectId = null) {
   try {
+    if (projectId) {
+      const proj = await Project.findByPk(projectId, { attributes: ['name', 'projectKey'] });
+      if (proj && proj.projectKey !== 'TOLII') {
+        return proj.name;
+      }
+    }
     const ws = await WorkspaceSettings.findOne({
       where: { settingKey: 'default' },
       attributes: ['workspaceName'],
@@ -54,7 +60,7 @@ function getAssigneeUsersFromTicket(populated) {
 
 async function emitTicketCreatedEvent({ populated, actor, attachmentCount = 0 }) {
   if (!populated || populated.isDraft || populated.status === 'DRAFT') return null;
-  const workspaceName = await getWorkspaceTitle();
+  const workspaceName = await getWorkspaceTitle(populated.projectId);
   const assignees = getAssigneeUsersFromTicket(populated);
   const { text, mentions } = formatTicketCreated({
     ticket: populated,
@@ -66,6 +72,7 @@ async function emitTicketCreatedEvent({ populated, actor, attachmentCount = 0 })
   });
 
   return enqueueWhatsappEvent({
+    projectId: populated.projectId || null,
     eventKey: `ticket_created:${populated.id}`,
     eventType: 'TICKET_CREATED',
     toggleKey: 'notifyCreated',
@@ -93,7 +100,7 @@ async function emitTicketStatusEvent({
     return null;
   }
 
-  const workspaceName = await getWorkspaceTitle();
+  const workspaceName = await getWorkspaceTitle(populated.projectId);
   const assignees = getAssigneeUsersFromTicket(populated);
 
   if (previousStatus === 'DRAFT') {
@@ -106,6 +113,7 @@ async function emitTicketStatusEvent({
     });
 
     return enqueueWhatsappEvent({
+      projectId: populated.projectId || null,
       eventKey: idempotencyToken
         ? `ticket_published:${populated.id}:${idempotencyToken}`
         : `ticket_published:${populated.id}:${historyId}`,
@@ -130,6 +138,7 @@ async function emitTicketStatusEvent({
   });
 
   return enqueueWhatsappEvent({
+    projectId: populated.projectId || null,
     eventKey: idempotencyToken
       ? `status:${populated.id}:${previousStatus}->${nextStatus}:${idempotencyToken}`
       : `status:${populated.id}:${historyId}`,
@@ -165,6 +174,7 @@ async function emitTicketReassignedEvent({
   const nextNames = newUsers.map((u) => (typeof u === 'string' ? u : u?.name)).filter(Boolean);
 
   return enqueueWhatsappEvent({
+    projectId: populated.projectId || null,
     eventKey: idempotencyToken
       ? `assigned:${populated.id}:${idempotencyToken}`
       : `assigned:${populated.id}:${historyId}`,
@@ -196,6 +206,7 @@ async function emitTicketUpdatedEvent({
   });
 
   return enqueueWhatsappEvent({
+    projectId: populated.projectId || null,
     eventKey: idempotencyToken
       ? `updated:${populated.id}:${idempotencyToken}`
       : `updated:${populated.id}:${historyId}`,
@@ -228,6 +239,7 @@ async function emitCommentAddedEvent({
   });
 
   return enqueueWhatsappEvent({
+    projectId: populated.projectId || null,
     eventKey: `comment:${commentId}`,
     eventType: 'COMMENT_ADDED',
     toggleKey: 'notifyComments',
@@ -251,6 +263,7 @@ async function emitAttachmentsAddedEvent({ populated, firstAttachmentId, files =
   });
 
   return enqueueWhatsappEvent({
+    projectId: populated.projectId || null,
     eventKey: `attachments:${populated.id}:${firstAttachmentId}`,
     eventType: 'ATTACHMENTS_ADDED',
     toggleKey: 'notifyAttachments',
@@ -289,6 +302,7 @@ async function emitTicketLinkEvent({
   });
 
   return enqueueWhatsappEvent({
+    projectId: sourceTicket.projectId || null,
     eventKey: `link_${action}:${linkId}`,
     eventType: action === 'added' ? 'TICKET_LINK_ADDED' : 'TICKET_LINK_REMOVED',
     toggleKey: 'notifyLinks',
@@ -300,7 +314,15 @@ async function emitTicketLinkEvent({
   });
 }
 
-async function emitTicketDeletedEvent({ ticketDbId, ticketCode, ticketType, title, moduleName, actor }) {
+async function emitTicketDeletedEvent({
+  projectId = null,
+  ticketDbId,
+  ticketCode,
+  ticketType,
+  title,
+  moduleName,
+  actor,
+}) {
   const messageText = formatTicketDeleted({
     ticketCode,
     ticketType,
@@ -310,6 +332,7 @@ async function emitTicketDeletedEvent({ ticketDbId, ticketCode, ticketType, titl
   });
 
   return enqueueWhatsappEvent({
+    projectId,
     eventKey: `ticket_deleted:${ticketDbId}`,
     eventType: 'TICKET_DELETED',
     toggleKey: 'notifyDeleted',
@@ -330,6 +353,7 @@ async function emitReleasePublishedEvent({ release, linkedTicketCodes = [], acto
   });
 
   return enqueueWhatsappEvent({
+    projectId: release.projectId || null,
     eventKey: `release_published:${release.id}`,
     eventType: 'RELEASE_PUBLISHED',
     toggleKey: 'notifyReleases',
@@ -349,6 +373,7 @@ async function emitReleaseArchivedEvent({ release, actor }) {
   });
 
   return enqueueWhatsappEvent({
+    projectId: release.projectId || null,
     eventKey: `release_archived:${release.id}:${Math.floor(Date.now() / 5000)}`,
     eventType: 'RELEASE_ARCHIVED',
     toggleKey: 'notifyReleaseArchived',

@@ -1,0 +1,301 @@
+.tolii-projects-filters {
+  margin-bottom: 18px;
+}
+
+.tolii-projects-filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.tolii-projects-filters__search {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 200px;
+}
+
+.tolii-projects-filters__search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--tolii-muted);
+  display: inline-flex;
+  pointer-events: none;
+}
+
+.tolii-projects-filters__search input {
+  padding-left: 34px;
+}
+
+.tolii-projects-filters__summary {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--tolii-muted);
+  white-space: nowrap;
+}
+
+.tolii-projects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+}
+
+.tolii-project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.tolii-project-card--active-ctx {
+  border-color: var(--tolii-accent);
+}
+
+.tolii-project-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tolii-project-card__key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tolii-project-key-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--tolii-accent-soft, #eef3ff);
+  color: var(--tolii-accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.tolii-project-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tolii-project-status-pill--active {
+  background: #ecfdf3;
+  color: #027a48;
+}
+
+.tolii-project-status-pill--archived {
+  background: #f2f4f7;
+  color: #475467;
+}
+
+.tolii-project-current-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tolii-accent);
+}
+
+.tolii-project-card__title {
+  margin: 6px 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tolii-ink);
+  word-break: break-word;
+}
+
+.tolii-project-card__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--tolii-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tolii-project-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  font-size: 12px;
+  color: var(--tolii-muted);
+}
+
+.tolii-project-card__modules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tolii-project-module-chip {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--tolii-bg);
+  border: 1px solid var(--tolii-line);
+  color: var(--tolii-ink);
+}
+
+.tolii-project-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tolii-line);
+}
+
+.tolii-pm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tolii-pm-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.tolii-pm-field-err {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b42318;
+}
+
+.tolii-pm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.tolii-members-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tolii-members-add-box {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--tolii-bg);
+  border: 1px solid var(--tolii-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tolii-members-pick-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.tolii-members-pick-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--tolii-line);
+  background: var(--tolii-surface, #fff);
+  cursor: pointer;
+}
+
+.tolii-members-pick-item input {
+  flex: 0 0 auto;
+}
+
+.tolii-members-add-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.tolii-members-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.tolii-member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--tolii-line);
+  background: var(--tolii-surface, #fff);
+}
+
+.tolii-member-row__info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.tolii-member-row__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--tolii-ink);
+}
+
+.tolii-member-row__sub {
+  font-size: 12px;
+  color: var(--tolii-muted);
+  word-break: break-word;
+}
+
+.tolii-member-row__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tolii-replacement-box {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #f79009;
+  background: #fffaeb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  .tolii-pm-cols {
+    grid-template-columns: 1fr;
+  }
+
+  .tolii-projects-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tolii-projects-filters__summary {
+    margin-left: 0;
+  }
+}

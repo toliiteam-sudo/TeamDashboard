@@ -9,11 +9,13 @@ const {
   TicketActivityHistory,
   TicketLink,
   User,
+  ProjectMember,
   Activity,
   Notification,
 } = require('../models/sql');
 const { serializeTicket } = require('../utils/sqlSerializers');
-const { hasRole } = require('../utils/rolePermissions');
+const { isGlobalAdmin } = require('../utils/rolePermissions');
+const { authorizeProjectForRecord } = require('../middleware/projectContext');
 const { sanitizeTicketHtml, hasVisibleText } = require('../utils/sanitizeHtml');
 const { persistUploadedFiles, deleteStoredFiles } = require('../services/objectStorage');
 const {
@@ -77,6 +79,54 @@ const ALLOWED_LINK_TYPES = new Set([
   'duplicates',
 ]);
 
+const TICKET_CODE_REGEX = /^[A-Z0-9]{2,16}-\d+$/i;
+
+const getAuthorizedProjectUsers = async (projectId, transaction = null) => {
+  const [memberships, globalAdmins] = await Promise.all([
+    ProjectMember.findAll({
+      where: { projectId },
+      include: [
+        {
+          model: User,
+          as: 'user',
+          where: { isActive: true },
+          attributes: ['id', 'name', 'whatsappPhone'],
+        },
+      ],
+      transaction,
+    }),
+    User.findAll({
+      where: {
+        isActive: true,
+        [Op.or]: [{ role: 'Administrator' }, { additionalRole: 'Administrator' }],
+      },
+      attributes: ['id', 'name', 'whatsappPhone'],
+      transaction,
+    }),
+  ]);
+
+  const byId = new Map();
+  memberships.forEach((m) => {
+    if (m.user) byId.set(Number(m.user.id), m.user);
+  });
+  globalAdmins.forEach((u) => {
+    byId.set(Number(u.id), u);
+  });
+  return Array.from(byId.values());
+};
+
+const validateProjectAssignees = async (assigneeIds, projectId, transaction) => {
+  if (!assigneeIds || assigneeIds.length === 0) return;
+  const allowedUsers = await getAuthorizedProjectUsers(projectId, transaction);
+  const allowedSet = new Set(allowedUsers.map((u) => Number(u.id)));
+  const invalid = assigneeIds.filter((id) => !allowedSet.has(Number(id)));
+  if (invalid.length > 0) {
+    const err = new Error('All assignees must be active members of this project.');
+    err.statusCode = 400;
+    throw err;
+  }
+};
+
 const TICKET_INCLUDE_LIST = [
   { model: User, as: 'reporter' },
   {
@@ -88,12 +138,12 @@ const TICKET_INCLUDE_LIST = [
   {
     model: Ticket,
     as: 'parent',
-    attributes: ['id', 'ticketId', 'title', 'type', 'status'],
+    attributes: ['id', 'projectId', 'ticketId', 'title', 'type', 'status'],
   },
   {
     model: Ticket,
     as: 'children',
-    attributes: ['id', 'ticketId', 'title', 'type', 'status'],
+    attributes: ['id', 'projectId', 'ticketId', 'title', 'type', 'status'],
   },
 ];
 
@@ -119,13 +169,13 @@ const TICKET_INCLUDE_DETAIL = [
   {
     model: Ticket,
     as: 'parent',
-    attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
+    attributes: ['id', 'projectId', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
   },
   {
     model: Ticket,
     as: 'children',
     separate: true,
-    attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
+    attributes: ['id', 'projectId', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
     include: [
       {
         model: TicketAssignee,
@@ -142,7 +192,7 @@ const TICKET_INCLUDE_DETAIL = [
       {
         model: Ticket,
         as: 'targetTicket',
-        attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
+        attributes: ['id', 'projectId', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
       },
     ],
   },
@@ -154,7 +204,7 @@ const TICKET_INCLUDE_DETAIL = [
       {
         model: Ticket,
         as: 'sourceTicket',
-        attributes: ['id', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
+        attributes: ['id', 'projectId', 'ticketId', 'sequenceNumber', 'title', 'type', 'priority', 'status', 'module', 'deadline', 'parentId'],
       },
     ],
   },
@@ -164,7 +214,7 @@ const findTicketByParam = async (rawParam, include = TICKET_INCLUDE_DETAIL, tran
   const raw = String(rawParam || '').trim();
   if (!raw) return null;
 
-  if (raw.toUpperCase().startsWith('TOLII-')) {
+  if (TICKET_CODE_REGEX.test(raw)) {
     return Ticket.findOne({
       where: { ticketId: raw.toUpperCase() },
       include,
@@ -213,6 +263,7 @@ const validateParentAssignment = async ({
   ticketId = null,
   ticketType,
   parentParam,
+  projectId,
   transaction,
 }) => {
   if (parentParam === undefined || parentParam === null || parentParam === '') {
@@ -223,6 +274,12 @@ const validateParentAssignment = async ({
   if (!parent) {
     const err = new Error('Parent ticket not found.');
     err.statusCode = 404;
+    throw err;
+  }
+
+  if (Number(parent.projectId) !== Number(projectId)) {
+    const err = new Error('Parent ticket must belong to the same project.');
+    err.statusCode = 400;
     throw err;
   }
 
@@ -301,21 +358,22 @@ const getTickets = async (req, res, next) => {
       includeDrafts = 'false',
     } = req.query;
 
-    const where = {};
+    const projectId = req.project.id;
+    const where = { projectId };
     if (includeDrafts !== 'true') {
       where.status = { [Op.ne]: 'DRAFT' };
     }
 
     if (search && search.trim()) {
       const term = `%${search.trim()}%`;
-      const matchingUsers = await User.findAll({
-        where: { name: { [Op.like]: term }, isActive: true },
-        attributes: ['id'],
-      });
+      const projectUsers = await getAuthorizedProjectUsers(projectId);
+      const matchingUserIds = projectUsers
+        .filter((u) => String(u.name || '').toLowerCase().includes(search.trim().toLowerCase()))
+        .map((u) => u.id);
       let assigneeMatchedTicketIds = [];
-      if (matchingUsers.length > 0) {
+      if (matchingUserIds.length > 0) {
         const assigneeLinks = await TicketAssignee.findAll({
-          where: { userId: { [Op.in]: matchingUsers.map((u) => u.id) } },
+          where: { userId: { [Op.in]: matchingUserIds } },
           attributes: ['ticketId'],
         });
         assigneeMatchedTicketIds = assigneeLinks.map((l) => l.ticketId);
@@ -463,9 +521,10 @@ const loadTicketDetailById = async (ticketId) => {
       ),
       safeLoad('children', () =>
         Ticket.findAll({
-          where: { parentId: base.id },
+          where: { parentId: base.id, projectId: base.projectId },
           attributes: [
             'id',
+            'projectId',
             'ticketId',
             'sequenceNumber',
             'title',
@@ -494,6 +553,7 @@ const loadTicketDetailById = async (ticketId) => {
               as: 'targetTicket',
               attributes: [
                 'id',
+                'projectId',
                 'ticketId',
                 'sequenceNumber',
                 'title',
@@ -517,6 +577,7 @@ const loadTicketDetailById = async (ticketId) => {
               as: 'sourceTicket',
               attributes: [
                 'id',
+                'projectId',
                 'ticketId',
                 'sequenceNumber',
                 'title',
@@ -554,25 +615,26 @@ const getTicketById = async (req, res, next) => {
       return res.status(404).json({ message: 'Ticket not found.' });
     }
 
-    let baseId = null;
-    if (raw.toUpperCase().startsWith('TOLII-')) {
-      const found = await Ticket.findOne({
+    let baseRow = null;
+    if (TICKET_CODE_REGEX.test(raw)) {
+      baseRow = await Ticket.findOne({
         where: { ticketId: raw.toUpperCase() },
-        attributes: ['id'],
+        attributes: ['id', 'projectId'],
       });
-      baseId = found?.id || null;
     } else {
       const numId = Number(raw);
       if (Number.isInteger(numId) && numId > 0) {
-        baseId = numId;
+        baseRow = await Ticket.findByPk(numId, { attributes: ['id', 'projectId'] });
       }
     }
 
-    if (!baseId) {
+    if (!baseRow) {
       return res.status(404).json({ message: 'Ticket not found.' });
     }
 
-    const ticket = await loadTicketDetailById(baseId);
+    await authorizeProjectForRecord(req, baseRow.projectId);
+
+    const ticket = await loadTicketDetailById(baseRow.id);
     if (!ticket) {
       return res.status(404).json({ message: 'Ticket not found.' });
     }
@@ -675,8 +737,13 @@ const createTicket = async (req, res, next) => {
     const draftFlag = isDraft === true || isDraft === 'true';
     const now = new Date();
 
+    const project = req.project;
+    const counterKey = `project:${project.id}:tickets`;
+
     const createdTicketId = await runTransactionWithRetry(async (t) => {
-      let counterRow = await TicketCounter.findByPk('tickets', {
+      await validateProjectAssignees(parsedAssignees, project.id, t);
+
+      let counterRow = await TicketCounter.findByPk(counterKey, {
         transaction: t,
         lock: t.LOCK.UPDATE,
       });
@@ -684,10 +751,15 @@ const createTicket = async (req, res, next) => {
       if (!counterRow) {
         await sequelize.query(
           `INSERT IGNORE INTO ticket_counters (counter_key, last_sequence)
-           SELECT 'tickets', COALESCE(MAX(sequence_number), 0) FROM tickets`,
-          { transaction: t }
+           SELECT :counterKey, COALESCE(MAX(sequence_number), 0)
+           FROM tickets
+           WHERE project_id = :projectId`,
+          {
+            replacements: { counterKey, projectId: project.id },
+            transaction: t,
+          }
         );
-        counterRow = await TicketCounter.findByPk('tickets', {
+        counterRow = await TicketCounter.findByPk(counterKey, {
           transaction: t,
           lock: t.LOCK.UPDATE,
         });
@@ -695,16 +767,18 @@ const createTicket = async (req, res, next) => {
 
       const seq = Number(counterRow.lastSequence) + 1;
       await counterRow.update({ lastSequence: seq }, { transaction: t });
-      const ticketCode = `TOLII-${String(seq).padStart(3, '0')}`;
+      const ticketCode = `${project.projectKey}-${String(seq).padStart(3, '0')}`;
 
       const resolvedParent = await validateParentAssignment({
         ticketType: type,
         parentParam: parentId,
+        projectId: project.id,
         transaction: t,
       });
 
       const ticket = await Ticket.create(
         {
+          projectId: project.id,
           ticketId: ticketCode,
           sequenceNumber: seq,
           title: title.trim(),
@@ -767,6 +841,7 @@ const createTicket = async (req, res, next) => {
       if (!draftFlag) {
         await Activity.create(
           {
+            projectId: project.id,
             actorId: req.user.id,
             action: 'created',
             ticketRefId: ticket.id,
@@ -791,6 +866,7 @@ const createTicket = async (req, res, next) => {
         }
 
         await notifyTeam({
+          projectId: project.id,
           actorId: req.user.id,
           category: 'Ticket created',
           title: `${req.user.name} created ${ticket.type} ${ticket.ticketId}.`,
@@ -827,11 +903,23 @@ const createTicket = async (req, res, next) => {
   }
 };
 
-const assertStatusTransitionAllowed = async ({ ticket, nextStatus, reqUser, transaction }) => {
+const assertStatusTransitionAllowed = async ({
+  ticket,
+  nextStatus,
+  reqUser,
+  capabilities,
+  transaction,
+}) => {
   const previousStatus = ticket.status;
   if (!nextStatus || nextStatus === previousStatus) return;
 
-  if (nextStatus === 'VERIFIED' && !hasRole(reqUser, 'Tester')) {
+  if (!capabilities?.canWriteWork) {
+    const err = new Error('Read-only project members cannot change ticket status.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (nextStatus === 'VERIFIED' && !capabilities?.canVerifyQa) {
     const err = new Error('Verification restricted. Only authorized testers can verify a ticket.');
     err.statusCode = 403;
     throw err;
@@ -847,7 +935,7 @@ const assertStatusTransitionAllowed = async ({ ticket, nextStatus, reqUser, tran
     const isQaReturn =
       nextStatus === 'IN PROGRESS' &&
       (previousStatus === 'DONE' || previousStatus === 'VERIFIED') &&
-      hasRole(reqUser, 'Tester');
+      Boolean(capabilities?.canVerifyQa);
     const isDraftPublishByReporter =
       previousStatus === 'DRAFT' &&
       nextStatus === 'TODO' &&
@@ -875,17 +963,27 @@ const updateTicketStatus = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid workflow status.' });
     }
 
-    if (status === 'VERIFIED' && !hasRole(req.user, 'Tester')) {
-      return res.status(403).json({
-        message: 'Verification restricted. Only authorized testers can verify a ticket.',
-      });
-    }
-
     const txResult = await sequelize.transaction(async (t) => {
       const ticket = await findTicketByParam(req.params.id, [], t);
       if (!ticket) {
         const err = new Error('Ticket not found.');
         err.statusCode = 404;
+        throw err;
+      }
+
+      const { capabilities } = await authorizeProjectForRecord(req, ticket.projectId, {
+        requireActive: true,
+      });
+
+      if (!capabilities.canWriteWork) {
+        const err = new Error('Read-only project members cannot change ticket status.');
+        err.statusCode = 403;
+        throw err;
+      }
+
+      if (status === 'VERIFIED' && !capabilities.canVerifyQa) {
+        const err = new Error('Verification restricted. Only authorized testers can verify a ticket.');
+        err.statusCode = 403;
         throw err;
       }
 
@@ -911,6 +1009,7 @@ const updateTicketStatus = async (req, res, next) => {
         ticket,
         nextStatus: status,
         reqUser: req.user,
+        capabilities,
         transaction: t,
       });
 
@@ -945,6 +1044,7 @@ const updateTicketStatus = async (req, res, next) => {
 
       await Activity.create(
         {
+          projectId: ticket.projectId,
           actorId: req.user.id,
           action: activityAction,
           ticketRefId: ticket.id,
@@ -957,6 +1057,7 @@ const updateTicketStatus = async (req, res, next) => {
 
       if (status === 'DONE') {
         await notifyTeam({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           category: 'Status change',
           title: `${req.user.name} completed ${ticket.ticketId} for QA verification.`,
@@ -972,6 +1073,7 @@ const updateTicketStatus = async (req, res, next) => {
         status === 'IN PROGRESS'
       ) {
         await notifyTeam({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           category: 'QA verification failed',
           title: `${req.user.name} returned ${ticket.ticketId} to development.`,
@@ -984,6 +1086,7 @@ const updateTicketStatus = async (req, res, next) => {
         });
       } else if (status === 'VERIFIED') {
         await notifyTeam({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           category: 'Status change',
           title: `${req.user.name} verified ${ticket.ticketId}.`,
@@ -996,6 +1099,7 @@ const updateTicketStatus = async (req, res, next) => {
         });
       } else if (previousStatus === 'TODO' && status === 'IN PROGRESS') {
         await notifyTeam({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           category: 'Status change',
           title: `${req.user.name} started work on ${ticket.ticketId}.`,
@@ -1008,6 +1112,7 @@ const updateTicketStatus = async (req, res, next) => {
         });
       } else if (previousStatus === 'IN PROGRESS' && status === 'TODO') {
         await notifyTeam({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           category: 'Status change',
           title: `${req.user.name} stopped work on ${ticket.ticketId}.`,
@@ -1020,6 +1125,7 @@ const updateTicketStatus = async (req, res, next) => {
         });
       } else if (previousStatus === 'DRAFT' && status === 'TODO') {
         await notifyTeam({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           category: 'Ticket created',
           title: `${req.user.name} published ${ticket.type} ${ticket.ticketId}.`,
@@ -1032,6 +1138,7 @@ const updateTicketStatus = async (req, res, next) => {
         });
       } else {
         await notifyTeam({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           category: 'Status change',
           title: `${req.user.name} moved ${ticket.ticketId} to ${status}.`,
@@ -1071,17 +1178,27 @@ const updateTicketStatus = async (req, res, next) => {
 
 const updateTicket = async (req, res, next) => {
   try {
-    if (req.body.status === 'VERIFIED' && !hasRole(req.user, 'Tester')) {
-      return res.status(403).json({
-        message: 'Verification restricted. Only authorized testers can verify a ticket.',
-      });
-    }
-
     const txResult = await sequelize.transaction(async (t) => {
       const ticket = await findTicketByParam(req.params.id, [], t);
       if (!ticket) {
         const err = new Error('Ticket not found.');
         err.statusCode = 404;
+        throw err;
+      }
+
+      const { capabilities } = await authorizeProjectForRecord(req, ticket.projectId, {
+        requireActive: true,
+      });
+
+      if (!capabilities.canWriteWork) {
+        const err = new Error('Read-only project members cannot edit tickets.');
+        err.statusCode = 403;
+        throw err;
+      }
+
+      if (req.body.status === 'VERIFIED' && !capabilities.canVerifyQa) {
+        const err = new Error('Verification restricted. Only authorized testers can verify a ticket.');
+        err.statusCode = 403;
         throw err;
       }
 
@@ -1125,6 +1242,7 @@ const updateTicket = async (req, res, next) => {
           ticket,
           nextStatus: req.body.status,
           reqUser: req.user,
+          capabilities,
           transaction: t,
         });
       }
@@ -1196,6 +1314,7 @@ const updateTicket = async (req, res, next) => {
           ticketId: ticket.id,
           ticketType: nextType,
           parentParam: nextParentParam,
+          projectId: ticket.projectId,
           transaction: t,
         });
         if (req.body.parentId !== undefined) {
@@ -1222,7 +1341,8 @@ const updateTicket = async (req, res, next) => {
           (a) => Number(a.userId) === Number(req.user.id)
         );
         const isReporterForDeadline = Number(ticket.reporterId) === Number(req.user.id);
-        const isAdminForDeadline = hasRole(req.user, 'Administrator');
+        const isAdminForDeadline =
+          isGlobalAdmin(req.user) || Boolean(capabilities.canManageMembers);
         if (!isAssignedForDeadline && !isReporterForDeadline && !isAdminForDeadline) {
           const err = new Error(
             'Only assigned members, the reporter, or an Administrator can change the due date.'
@@ -1238,6 +1358,7 @@ const updateTicket = async (req, res, next) => {
 
       if (deadlineChanged && !ticket.isDraft) {
         await notifyTeam({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           category: 'Due date',
           title: nextDeadlineKey
@@ -1263,6 +1384,7 @@ const updateTicket = async (req, res, next) => {
             raw.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
           ),
         ];
+        await validateProjectAssignees(assigneeIds, ticket.projectId, t);
         const previousAssignees = await TicketAssignee.findAll({
           where: { ticketId: ticket.id },
           include: [{ model: User, as: 'user', attributes: ['id', 'name', 'whatsappPhone'] }],
@@ -1311,6 +1433,7 @@ const updateTicket = async (req, res, next) => {
           const prefs = await getWorkspacePreferences(t);
           if (prefs.prefAssignment) {
             await notifyTeam({
+              projectId: ticket.projectId,
               actorId: req.user.id,
               category: 'Assignment',
               title: `${req.user.name} updated assignees on ${ticket.ticketId}.`,
@@ -1401,6 +1524,17 @@ const addComment = async (req, res, next) => {
       return res.status(400).json({ message: 'Comment text is required.' });
     }
 
+    const preTicket = await findTicketByParam(req.params.id, []);
+    if (!preTicket) {
+      return res.status(404).json({ message: 'Ticket not found.' });
+    }
+    const { capabilities } = await authorizeProjectForRecord(req, preTicket.projectId, {
+      requireActive: true,
+    });
+    if (!capabilities.canWriteWork) {
+      return res.status(403).json({ message: 'Read-only project members cannot add comments.' });
+    }
+
     const now = new Date();
     uploadedFiles = await persistUploadedFiles(req.files);
 
@@ -1445,6 +1579,7 @@ const addComment = async (req, res, next) => {
 
       await Activity.create(
         {
+          projectId: ticket.projectId,
           actorId: req.user.id,
           action: 'commented',
           ticketRefId: ticket.id,
@@ -1456,14 +1591,10 @@ const addComment = async (req, res, next) => {
       );
 
       const prefs = await getWorkspacePreferences(t);
-      const activeUsers = await User.findAll({
-        where: { isActive: true },
-        attributes: ['id', 'name', 'whatsappPhone'],
-        transaction: t,
-      });
-      const mentionedUserIds = extractMentionedUserIds(text.trim(), activeUsers);
+      const projectUsers = await getAuthorizedProjectUsers(ticket.projectId, t);
+      const mentionedUserIds = extractMentionedUserIds(text.trim(), projectUsers);
       const mentionedSet = new Set(mentionedUserIds.map((id) => Number(id)));
-      const mentionedUsers = activeUsers
+      const mentionedUsers = projectUsers
         .filter((u) => mentionedSet.has(Number(u.id)))
         .map((u) => ({
           id: u.id,
@@ -1473,6 +1604,7 @@ const addComment = async (req, res, next) => {
 
       if (prefs.prefComment || mentionedUserIds.length > 0) {
         await notifyTeamWithMentions({
+          projectId: ticket.projectId,
           actorId: req.user.id,
           mentionedUserIds,
           mentionTitle: `${req.user.name} mentioned you on ${ticket.ticketId}.`,
@@ -1525,6 +1657,19 @@ const addAttachments = async (req, res, next) => {
       return res.status(400).json({ message: 'Please select at least one file to upload.' });
     }
 
+    const preTicket = await findTicketByParam(req.params.id, []);
+    if (!preTicket) {
+      return res.status(404).json({ message: 'Ticket not found.' });
+    }
+    const { capabilities } = await authorizeProjectForRecord(req, preTicket.projectId, {
+      requireActive: true,
+    });
+    if (!capabilities.canWriteWork) {
+      return res
+        .status(403)
+        .json({ message: 'Read-only project members cannot upload attachments.' });
+    }
+
     const now = new Date();
     uploadedFiles = await persistUploadedFiles(files);
 
@@ -1565,6 +1710,7 @@ const addAttachments = async (req, res, next) => {
 
       await Activity.create(
         {
+          projectId: ticket.projectId,
           actorId: req.user.id,
           action: 'updated',
           ticketRefId: ticket.id,
@@ -1606,6 +1752,15 @@ const deleteTicket = async (req, res, next) => {
     if (!ticket) {
       return res.status(404).json({ message: 'Ticket not found.' });
     }
+    const { capabilities } = await authorizeProjectForRecord(req, ticket.projectId, {
+      requireActive: true,
+    });
+    if (!capabilities.canDeleteTicket) {
+      return res.status(403).json({
+        message: 'Only Project Admins or Global Administrators can delete tickets.',
+      });
+    }
+    const ticketProjectId = ticket.projectId;
     const ticketDbId = ticket.id;
     const code = ticket.ticketId;
     const ticketType = ticket.type;
@@ -1622,6 +1777,7 @@ const deleteTicket = async (req, res, next) => {
       await ticket.destroy({ transaction: t });
       if (!wasDraft) {
         await notifyTeam({
+          projectId: ticketProjectId,
           actorId: req.user.id,
           category: 'Ticket deleted',
           title: `${req.user.name} deleted ${code}.`,
@@ -1637,6 +1793,7 @@ const deleteTicket = async (req, res, next) => {
     await deleteStoredFiles(storedFiles).catch(() => {});
     if (!wasDraft) {
       await emitTicketDeletedEvent({
+        projectId: ticketProjectId,
         ticketDbId,
         ticketCode: code,
         ticketType,
@@ -1669,10 +1826,25 @@ const addTicketLink = async (req, res, next) => {
         throw err;
       }
 
+      const { capabilities } = await authorizeProjectForRecord(req, source.projectId, {
+        requireActive: true,
+      });
+      if (!capabilities.canWriteWork) {
+        const err = new Error('Read-only project members cannot link tickets.');
+        err.statusCode = 403;
+        throw err;
+      }
+
       const target = await findTicketByParam(targetTicketId, [], t);
       if (!target) {
         const err = new Error('Target ticket not found.');
         err.statusCode = 404;
+        throw err;
+      }
+
+      if (Number(source.projectId) !== Number(target.projectId)) {
+        const err = new Error('Ticket links can only be created between tickets in the same project.');
+        err.statusCode = 400;
         throw err;
       }
 
@@ -1765,6 +1937,15 @@ const removeTicketLink = async (req, res, next) => {
         throw err;
       }
 
+      const { capabilities } = await authorizeProjectForRecord(req, ticket.projectId, {
+        requireActive: true,
+      });
+      if (!capabilities.canWriteWork) {
+        const err = new Error('Read-only project members cannot remove ticket links.');
+        err.statusCode = 403;
+        throw err;
+      }
+
       const link = await TicketLink.findOne({
         where: {
           id: linkId,
@@ -1840,7 +2021,26 @@ const removeTicketLink = async (req, res, next) => {
   }
 };
 
+const requireTicketWriteAccess = async (req, res, next) => {
+  try {
+    const ticket = await findTicketByParam(req.params.id, []);
+    if (!ticket) {
+      return res.status(404).json({ message: 'Ticket not found.' });
+    }
+    const { capabilities } = await authorizeProjectForRecord(req, ticket.projectId, {
+      requireActive: true,
+    });
+    if (!capabilities.canWriteWork) {
+      return res.status(403).json({ message: 'Read-only project members cannot modify tickets.' });
+    }
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+};
+
 module.exports = {
+  requireTicketWriteAccess,
   getTickets,
   getTicketById,
   createTicket,

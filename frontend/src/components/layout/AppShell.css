@@ -22,3 +22,45 @@
     padding: 20px 16px 28px;
   }
 }
+
+.tolii-archived-banner {
+  background-color: #fef3c7;
+  border-bottom: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 13px;
+  padding: 10px 28px;
+}
+
+.tolii-project-state-card {
+  background-color: var(--tolii-white);
+  border: 1px solid var(--tolii-line);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  text-align: center;
+  color: var(--tolii-muted);
+  font-size: 14px;
+}
+
+.tolii-project-state-card--error {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background-color: #fef2f2;
+}
+
+.tolii-project-retry-btn {
+  margin-top: 12px;
+  padding: 7px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid #fca5a5;
+  background-color: var(--tolii-white);
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .tolii-archived-banner {
+    padding: 10px 16px;
+  }
+}

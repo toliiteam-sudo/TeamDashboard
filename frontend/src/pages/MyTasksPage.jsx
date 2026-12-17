@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
@@ -7,6 +7,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { Tabs } from '../components/ui/Tabs';
 import { PriorityBadge, StatusBadge } from '../components/ui/Badge';
 import { useAuth } from '../context/AuthContext';
+import { useProject } from '../context/ProjectContext';
 import { formatShortDate, isTicketOverdue } from '../utils/formatters';
 import { api } from '../services/api';
 import './MyTasksPage.css';
@@ -22,6 +23,8 @@ const STATUS_TABS = [
 export function MyTasksPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { activeProjectId, capabilities } = useProject();
+  const abortRef = useRef(null);
 
   const [tickets, setTickets] = useState([]);
   const [activeTab, setActiveTab] = useState('ALL');
@@ -29,25 +32,48 @@ export function MyTasksPage() {
   const [error, setError] = useState('');
 
   const loadMyTasks = useCallback(async () => {
-    if (!user?._id) return;
+    if (!user?._id || !activeProjectId) {
+      setTickets([]);
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
-      const res = await api.getTickets({
-        assignee: user._id,
-        sort: 'newest',
-        limit: 100,
-      });
+      const res = await api.getTickets(
+        {
+          assignee: user._id,
+          sort: 'newest',
+          limit: 100,
+        },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setTickets(res.tickets || []);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Unable to load your tasks.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, [user?._id]);
+  }, [user?._id, activeProjectId]);
 
   useEffect(() => {
+    setTickets([]);
     loadMyTasks();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [loadMyTasks]);
 
   const counts = useMemo(() => {
@@ -75,11 +101,13 @@ export function MyTasksPage() {
             Tickets assigned to {user?.name || 'Kuldip'} across development and QA.
           </p>
         </div>
-        <div className="tolii-page-actions">
-          <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
-            + Create Ticket
-          </Button>
-        </div>
+        {capabilities.canWriteWork && (
+          <div className="tolii-page-actions">
+            <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
+              + Create Ticket
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* 6 KPI Cards */}

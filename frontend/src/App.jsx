@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ProjectProvider } from './context/ProjectContext';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { KanbanBoardPage } from './pages/KanbanBoardPage';
@@ -15,6 +16,7 @@ import { ReleaseDetailPage } from './pages/ReleaseDetailPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { HelpPage } from './pages/HelpPage';
+import { ProjectsPage } from './pages/ProjectsPage';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -41,7 +43,8 @@ function PublicOnlyRoute({ children }) {
 export function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <ProjectProvider>
+        <BrowserRouter>
         <Routes>
           <Route
             path="/login"
@@ -117,6 +120,14 @@ export function App() {
             }
           />
           <Route
+            path="/projects"
+            element={
+              <ProtectedRoute>
+                <ProjectsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/releases"
             element={
               <ProtectedRoute>
@@ -158,7 +169,8 @@ export function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </BrowserRouter>
+        </BrowserRouter>
+      </ProjectProvider>
     </AuthProvider>
   );
 }

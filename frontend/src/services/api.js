@@ -1,5 +1,18 @@
+import { isProjectScopedPath } from '../utils/projectSelection.js';
+
 const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const API_BASE = `${API_ORIGIN}/api`;
+
+let currentActiveProjectId = null;
+
+export const setActiveProjectId = (projectId) => {
+  currentActiveProjectId =
+    projectId !== null && projectId !== undefined && String(projectId).trim() !== ''
+      ? String(projectId)
+      : null;
+};
+
+export const getActiveProjectId = () => currentActiveProjectId;
 
 export const resolveAssetUrl = (url) => {
   if (!url || url === '#' || url.startsWith('http://') || url.startsWith('https://')) {
@@ -89,6 +102,9 @@ async function fetchWithRetry(url, options = {}, { allowRetry = false, timeoutMs
       }
       return res;
     } catch (err) {
+      if (options.signal?.aborted) {
+        throw err;
+      }
       if (isNetworkFailure(err) && attempt < maxAttempts - 1) {
         await sleep(RETRY_DELAYS_MS[attempt]);
         continue;
@@ -105,8 +121,15 @@ export async function fetchAuthorizedBlob(url, options = {}) {
   }
 
   const token = getToken();
+  const apiRelPath = targetUrl.startsWith(API_BASE) ? targetUrl.slice(API_BASE.length) : '';
+  const shouldAttachProject =
+    Boolean(currentActiveProjectId) &&
+    Boolean(apiRelPath) &&
+    isProjectScopedPath(apiRelPath) &&
+    !options.skipProjectHeader;
   const headers = {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(shouldAttachProject ? { 'X-Project-Id': String(currentActiveProjectId) } : {}),
     ...(options.headers || {}),
   };
 
@@ -143,15 +166,29 @@ export async function fetchAuthorizedBlob(url, options = {}) {
 }
 
 async function request(path, options = {}) {
-  const { retry, timeoutMs, ...fetchOptions } = options;
+  const {
+    retry,
+    timeoutMs,
+    projectId: explicitProjectId,
+    skipProjectHeader = false,
+    ...fetchOptions
+  } = options;
   const token = getToken();
   const isFormData = fetchOptions.body instanceof FormData;
   const method = (fetchOptions.method || 'GET').toUpperCase();
   const allowRetry = typeof retry === 'boolean' ? retry : method === 'GET' || method === 'HEAD';
 
+  const resolvedProjectId =
+    explicitProjectId !== undefined
+      ? explicitProjectId
+      : !skipProjectHeader && isProjectScopedPath(path)
+      ? currentActiveProjectId
+      : null;
+
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(resolvedProjectId ? { 'X-Project-Id': String(resolvedProjectId) } : {}),
     ...(fetchOptions.headers || {}),
   };
 
@@ -187,28 +224,92 @@ export const api = {
       timeoutMs: 25000,
     }),
   getMe: () => request('/auth/me'),
-  getDashboard: () => request('/dashboard'),
-  getUsers: () => request('/users'),
-  getTeamOverview: () => request('/users/team'),
+  getProjects: (params = {}, options = {}) => {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    const query = qs.toString();
+    return request(`/projects${query ? `?${query}` : ''}`, {
+      ...options,
+      skipProjectHeader: true,
+    });
+  },
+  getProject: (id, options = {}) =>
+    request(`/projects/${id}`, { ...options, skipProjectHeader: true }),
+  createProject: (payload) =>
+    request('/projects', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      skipProjectHeader: true,
+    }),
+  updateProject: (id, payload) =>
+    request(`/projects/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      skipProjectHeader: true,
+    }),
+  archiveProject: (id) =>
+    request(`/projects/${id}/archive`, { method: 'POST', skipProjectHeader: true }),
+  restoreProject: (id) =>
+    request(`/projects/${id}/restore`, { method: 'POST', skipProjectHeader: true }),
+  getProjectMembers: (id, options = {}) =>
+    request(`/projects/${id}/members`, { ...options, skipProjectHeader: true }),
+  addProjectMember: (id, payload) =>
+    request(`/projects/${id}/members`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      skipProjectHeader: true,
+    }),
+  updateProjectMemberRole: (id, userId, payload) =>
+    request(`/projects/${id}/members/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      skipProjectHeader: true,
+    }),
+  removeProjectMember: (id, userId, payload) =>
+    request(`/projects/${id}/members/${userId}`, {
+      method: 'DELETE',
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
+      skipProjectHeader: true,
+    }),
+  getDashboard: (options = {}) => request('/dashboard', options),
+  getUsers: (params = {}, options = {}) => {
+    const qs = new URLSearchParams();
+    if (params.projectId) qs.set('projectId', params.projectId);
+    const query = qs.toString();
+    return request(`/users${query ? `?${query}` : ''}`, {
+      ...options,
+      ...(params.projectId ? { projectId: params.projectId } : {}),
+    });
+  },
+  getTeamOverview: (options = {}) => request('/users/team', options),
   inviteMember: (payload) =>
     request('/users/invite', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getNotifications: () => request('/users/notifications'),
-  markNotificationRead: (id) =>
-    request(`/users/notifications/${id}/read`, { method: 'PATCH' }),
-  markAllNotificationsRead: () =>
-    request('/users/notifications/read-all', { method: 'PATCH' }),
-  getReleases: () => request('/releases'),
-  getRelease: (id) => request(`/releases/${id}`),
-  createRelease: (payload) =>
+  getNotifications: (params = {}, options = {}) => {
+    const qs = new URLSearchParams();
+    if (params.projectId) qs.set('projectId', params.projectId);
+    const query = qs.toString();
+    return request(`/users/notifications${query ? `?${query}` : ''}`, {
+      ...options,
+      ...(params.projectId ? { projectId: params.projectId } : {}),
+    });
+  },
+  markNotificationRead: (id, options = {}) =>
+    request(`/users/notifications/${id}/read`, { method: 'PATCH', ...options }),
+  markAllNotificationsRead: (options = {}) =>
+    request('/users/notifications/read-all', { method: 'PATCH', ...options }),
+  getReleases: (options = {}) => request('/releases', options),
+  getRelease: (id, options = {}) => request(`/releases/${id}`, options),
+  createRelease: (payload, options = {}) =>
     request('/releases', {
       method: 'POST',
       body: JSON.stringify(payload),
+      ...options,
     }),
-  archiveRelease: (id) =>
-    request(`/releases/${id}/archive`, { method: 'PATCH' }),
+  archiveRelease: (id, options = {}) =>
+    request(`/releases/${id}/archive`, { method: 'PATCH', ...options }),
   getSettings: () => request('/settings'),
   updateSettings: (payload) =>
     request('/settings', {
@@ -229,7 +330,7 @@ export const api = {
         ...(whatsappPhone !== undefined ? { whatsappPhone } : {}),
       }),
     }),
-  getTickets: (params = {}) => {
+  getTickets: (params = {}, options = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== '' && v !== 'ALL') {
@@ -237,9 +338,9 @@ export const api = {
       }
     });
     const query = qs.toString();
-    return request(`/tickets${query ? `?${query}` : ''}`);
+    return request(`/tickets${query ? `?${query}` : ''}`, options);
   },
-  getTicket: (id) => request(`/tickets/${id}`),
+  getTicket: (id, options = {}) => request(`/tickets/${id}`, options),
   createTicket: (payload) =>
     request('/tickets', {
       method: 'POST',
@@ -278,20 +379,22 @@ export const api = {
     request(`/tickets/${id}`, {
       method: 'DELETE',
     }),
-  getWhatsappStatus: () => request('/whatsapp/status'),
+  getWhatsappStatus: (options = {}) => request('/whatsapp/status', options),
   connectWhatsapp: () => request('/whatsapp/connect', { method: 'POST' }),
   disconnectWhatsapp: () => request('/whatsapp/disconnect', { method: 'POST' }),
   getWhatsappGroups: () => request('/whatsapp/groups'),
-  updateWhatsappConfig: (payload) =>
+  updateWhatsappConfig: (payload, options = {}) =>
     request('/whatsapp/config', {
       method: 'PATCH',
       body: JSON.stringify(payload),
+      ...options,
     }),
-  sendWhatsappTest: (payload = {}) =>
+  sendWhatsappTest: (payload = {}, options = {}) =>
     request('/whatsapp/test', {
       method: 'POST',
       body: JSON.stringify(payload),
+      ...options,
     }),
-  retryWhatsappOutbox: (id) =>
-    request(`/whatsapp/outbox/${id}/retry`, { method: 'POST' }),
+  retryWhatsappOutbox: (id, options = {}) =>
+    request(`/whatsapp/outbox/${id}/retry`, { method: 'POST', ...options }),
 };

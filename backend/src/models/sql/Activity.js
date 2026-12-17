@@ -14,6 +14,11 @@ module.exports = (sequelize) =>
         allowNull: false,
         field: 'actor_id',
       },
+      projectId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        field: 'project_id',
+      },
       action: {
         type: DataTypes.STRING(64),
         allowNull: false,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
@@ -9,6 +9,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { StatusBadge, PriorityBadge } from '../components/ui/Badge';
 import { SearchIcon } from '../components/ui/Icons';
 import { TicketDetailModal } from '../components/tickets/TicketDetailModal';
+import { useProject } from '../context/ProjectContext';
 import { formatShortDate, isTicketOverdue, TICKET_TYPES } from '../utils/formatters';
 import { api } from '../services/api';
 import './AllTicketsPage.css';
@@ -16,6 +17,8 @@ import './AllTicketsPage.css';
 export function AllTicketsPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { activeProjectId, projectModules, capabilities } = useProject();
+  const abortRef = useRef(null);
 
   const [tickets, setTickets] = useState([]);
   const [users, setUsers] = useState([]);
@@ -57,37 +60,59 @@ export function AllTicketsPage() {
   }, [searchParams]);
 
   const fetchTickets = useCallback(async () => {
+    if (!activeProjectId) {
+      setTickets([]);
+      setUsers([]);
+      setTotal(0);
+      setTotalPages(1);
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
       const [res, userRes] = await Promise.all([
-        api.getTickets({
-          search,
-          sort,
-          status,
-          priority,
-          type: ticketType,
-          assignee,
-          reporter,
-          module: moduleName,
-          deadline: deadlineFilter,
-          createdDate,
-          includeDrafts: status === 'DRAFT' || savedView === 'drafts' ? 'true' : 'false',
-          page,
-          limit: 10,
-        }),
-        api.getUsers(),
+        api.getTickets(
+          {
+            search,
+            sort,
+            status,
+            priority,
+            type: ticketType,
+            assignee,
+            reporter,
+            module: moduleName,
+            deadline: deadlineFilter,
+            createdDate,
+            includeDrafts: status === 'DRAFT' || savedView === 'drafts' ? 'true' : 'false',
+            page,
+            limit: 10,
+          },
+          { signal: controller.signal }
+        ),
+        api.getUsers({ projectId: activeProjectId }, { signal: controller.signal }),
       ]);
+      if (controller.signal.aborted) return;
       setTickets(res.tickets || []);
       setTotal(res.total || 0);
       setTotalPages(res.totalPages || 1);
       setUsers(userRes.users || []);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Failed to load tickets.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [
+    activeProjectId,
     search,
     sort,
     status,
@@ -102,7 +127,22 @@ export function AllTicketsPage() {
   ]);
 
   useEffect(() => {
+    setTickets([]);
+    setUsers([]);
+    setSelectedTicket(null);
+    setPage(1);
+    setAssignee('ALL');
+    setReporter('ALL');
+    setModuleName('ALL');
+  }, [activeProjectId]);
+
+  useEffect(() => {
     fetchTickets();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [fetchTickets]);
 
   const handleSavedView = (val) => {
@@ -161,11 +201,13 @@ export function AllTicketsPage() {
             Browse and manage all development and QA tickets.
           </p>
         </div>
-        <div className="tolii-page-actions">
-          <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
-            + Create Ticket
-          </Button>
-        </div>
+        {capabilities.canWriteWork && (
+          <div className="tolii-page-actions">
+            <Button variant="primary" size="md" onClick={() => navigate('/tickets/new')}>
+              + Create Ticket
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Filters Card */}
@@ -287,14 +329,7 @@ export function AllTicketsPage() {
             }}
             options={[
               { value: 'ALL', label: 'Module' },
-              'Authentication',
-              'Booking',
-              'Payments',
-              'Activities',
-              'Community',
-              'Cafe',
-              'Profile',
-              'Notifications',
+              ...projectModules,
             ]}
           />
           <Select

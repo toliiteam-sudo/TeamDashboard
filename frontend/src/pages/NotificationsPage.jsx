@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button';
 import { Tabs } from '../components/ui/Tabs';
 import { ClockIcon } from '../components/ui/Icons';
 import { useAuth } from '../context/AuthContext';
+import { useProject } from '../context/ProjectContext';
 import { formatShortDateTime } from '../utils/formatters';
 import { api } from '../services/api';
 import './NotificationsPage.css';
@@ -82,6 +83,8 @@ function CategoryIcon({ category }) {
 export function NotificationsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { activeProjectId } = useProject();
+  const abortRef = useRef(null);
   const [notifications, setNotifications] = useState([]);
   const [activeTab, setActiveTab] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -89,20 +92,44 @@ export function NotificationsPage() {
   const [error, setError] = useState('');
 
   const loadNotifications = useCallback(async () => {
+    if (!activeProjectId) {
+      setNotifications([]);
+      setLoading(false);
+      return;
+    }
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
     try {
-      const res = await api.getNotifications();
+      const res = await api.getNotifications(
+        { projectId: activeProjectId },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setNotifications(res.notifications || []);
     } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Unable to load notifications.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [activeProjectId]);
 
   useEffect(() => {
+    setNotifications([]);
     loadNotifications();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [loadNotifications]);
 
   const unreadCount = useMemo(
@@ -157,7 +184,7 @@ export function NotificationsPage() {
     setMarkingAll(true);
     setError('');
     try {
-      await api.markAllNotificationsRead();
+      await api.markAllNotificationsRead({ projectId: activeProjectId });
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
       window.dispatchEvent(
         new CustomEvent('tolii:notifications-updated', {

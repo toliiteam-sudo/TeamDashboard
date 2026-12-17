@@ -7,18 +7,20 @@ import { Button } from '../ui/Button';
 import { RichTextContent } from '../ui/RichTextEditor';
 import { formatShortDate } from '../../utils/formatters';
 import { useAuth } from '../../context/AuthContext';
-import { hasRole, isUserAssigned } from '../../utils/permissions';
+import { useProject } from '../../context/ProjectContext';
+import { isUserAssigned } from '../../utils/permissions';
 import { api } from '../../services/api';
 
 export function TicketDetailModal({ ticket, open, onClose, onUpdated }) {
   const { user } = useAuth();
+  const { capabilities } = useProject();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   if (!ticket) return null;
 
   const isAssigned = isUserAssigned(ticket, user);
-  const isTester = hasRole(user, 'Tester');
+  const isTester = capabilities.canVerifyQa;
   const isReporter =
     String(ticket.reporter?._id || ticket.reporter?.id || '') ===
     String(user?._id || user?.id || '');
@@ -26,10 +28,14 @@ export function TicketDetailModal({ ticket, open, onClose, onUpdated }) {
     isAssigned || ((ticket.status === 'DONE' || ticket.status === 'VERIFIED') && isTester);
 
   const statusOptions = [
-    { value: 'TODO', label: 'TODO', disabled: !(isAssigned || (ticket.status === 'DRAFT' && isReporter)) },
-    { value: 'IN PROGRESS', label: 'IN PROGRESS', disabled: !canReturnToDev },
-    { value: 'DONE', label: 'DONE', disabled: !isAssigned },
-    { value: 'VERIFIED', label: 'VERIFIED', disabled: !isTester },
+    {
+      value: 'TODO',
+      label: 'TODO',
+      disabled: !capabilities.canWriteWork || !(isAssigned || (ticket.status === 'DRAFT' && isReporter)),
+    },
+    { value: 'IN PROGRESS', label: 'IN PROGRESS', disabled: !capabilities.canWriteWork || !canReturnToDev },
+    { value: 'DONE', label: 'DONE', disabled: !capabilities.canWriteWork || !isAssigned },
+    { value: 'VERIFIED', label: 'VERIFIED', disabled: !capabilities.canWriteWork || !isTester },
   ];
 
   const handleStatusChange = async (e) => {

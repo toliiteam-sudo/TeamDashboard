@@ -18,6 +18,8 @@ const app = require('../src/app');
 const {
   sequelize,
   User,
+  Project,
+  ProjectMember,
   Ticket,
   TicketCounter,
   Release,
@@ -53,6 +55,8 @@ let testerToken;
 let initialCounterSeq = null;
 let hadInitialCounterRow = false;
 let initialWaSettingsSnapshot = null;
+let toliiProjectId = null;
+let toliiCounterKey = 'tickets';
 
 const createdTicketIds = [];
 const createdReleaseIds = [];
@@ -70,6 +74,7 @@ function authHeaders(token, extra = {}) {
   return {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
+    ...(toliiProjectId ? { 'X-Project-Id': String(toliiProjectId) } : {}),
     ...extra,
   };
 }
@@ -77,7 +82,13 @@ function authHeaders(token, extra = {}) {
 test.before(async () => {
   await sequelize.authenticate();
 
-  const counterRow = await TicketCounter.findByPk('tickets');
+  const toliiProject = await Project.findOne({ where: { projectKey: 'TOLII' } });
+  if (toliiProject) {
+    toliiProjectId = toliiProject.id;
+    toliiCounterKey = `project:${toliiProject.id}:tickets`;
+  }
+
+  const counterRow = await TicketCounter.findByPk(toliiCounterKey);
   if (counterRow) {
     hadInitialCounterRow = true;
     initialCounterSeq = Number(counterRow.lastSequence);
@@ -124,6 +135,13 @@ test.before(async () => {
   });
 
   createdUserIds.push(adminUser.id, devUser.id, testerUser.id);
+  if (toliiProjectId) {
+    await ProjectMember.bulkCreate([
+      { projectId: toliiProjectId, userId: adminUser.id, projectRole: 'Project Admin' },
+      { projectId: toliiProjectId, userId: devUser.id, projectRole: 'Developer' },
+      { projectId: toliiProjectId, userId: testerUser.id, projectRole: 'Tester' },
+    ]);
+  }
   adminToken = jwt.sign({ id: adminUser.id }, process.env.JWT_SECRET, { expiresIn: '1h' });
   devToken = jwt.sign({ id: devUser.id }, process.env.JWT_SECRET, { expiresIn: '1h' });
   testerToken = jwt.sign({ id: testerUser.id }, process.env.JWT_SECRET, { expiresIn: '1h' });
@@ -170,6 +188,7 @@ test.after(async () => {
       await Release.destroy({ where: { id: createdReleaseIds } }).catch(() => {});
     }
     if (createdUserIds.length > 0) {
+      await ProjectMember.destroy({ where: { userId: createdUserIds } }).catch(() => {});
       await Notification.destroy({ where: { userId: createdUserIds } }).catch(() => {});
       await Notification.destroy({ where: { actorId: createdUserIds } }).catch(() => {});
       await Activity.destroy({ where: { actorId: createdUserIds } }).catch(() => {});
@@ -183,8 +202,13 @@ test.after(async () => {
     if (hadInitialCounterRow) {
       await TicketCounter.update(
         { lastSequence: initialCounterSeq },
-        { where: { counterKey: 'tickets' } }
+        { where: { counterKey: toliiCounterKey } }
       ).catch(() => {});
+    }
+    if (toliiProjectId) {
+      await TicketCounter.destroy({
+        where: { counterKey: `project:${toliiProjectId}:releases` },
+      }).catch(() => {});
     }
 
     if (initialWaSettingsSnapshot) {
@@ -234,7 +258,7 @@ test('WhatsApp routes enforce Administrator RBAC and regular settings never leak
 
   for (const token of [devToken, testerToken]) {
     const forbiddenStatus = await fetch(`${baseUrl}/api/whatsapp/status`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: authHeaders(token),
     });
     assert.equal(forbiddenStatus.status, 403);
 
@@ -253,7 +277,7 @@ test('WhatsApp routes enforce Administrator RBAC and regular settings never leak
   assert.equal(regularJson.settings.qrDataUrl, undefined);
 
   const adminStatusRes = await fetch(`${baseUrl}/api/whatsapp/status`, {
-    headers: { Authorization: `Bearer ${adminToken}` },
+    headers: authHeaders(adminToken),
   });
   assert.equal(adminStatusRes.status, 200);
 });
