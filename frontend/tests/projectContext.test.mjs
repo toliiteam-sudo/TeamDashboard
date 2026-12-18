@@ -278,3 +278,11 @@ test('fetchAuthorizedBlob attaches X-Project-Id for ticket attachment API URLs a
   assert.equal(seen[1].headers['X-Project-Id'], undefined);
   setActiveProjectId(null);
 });
+
+test('KanbanBoardPage does not reference undefined hasRole and all hasRole usages are imported', () => {
+  const kanbanPath = path.resolve(import.meta.dirname, '..', 'src', 'pages', 'KanbanBoardPage.jsx');
+  const kanbanSrc = fs.readFileSync(kanbanPath, 'utf8');
+  assert.equal(/\bhasRole\s*\(/.test(kanbanSrc), false);
+  assert.ok(kanbanSrc.includes('capabilities.canVerifyQa'));
+  assert.ok(kanbanSrc.includes('capabilities.canWriteWork'));
+});
