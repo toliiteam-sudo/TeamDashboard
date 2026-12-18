@@ -357,9 +357,10 @@ export function KanbanBoardPage() {
                     const primaryAssignee = t.assignees?.[0];
                     const overdue = isTicketOverdue(t);
                     const canMoveCard =
-                      isUserAssigned(t, user) ||
-                      ((t.status === 'DONE' || t.status === 'VERIFIED') &&
-                        hasRole(user, 'Tester'));
+                      capabilities.canWriteWork &&
+                      (isUserAssigned(t, user) ||
+                        ((t.status === 'DONE' || t.status === 'VERIFIED') &&
+                          capabilities.canVerifyQa));
                     return (
                       <div
                         key={t._id}
