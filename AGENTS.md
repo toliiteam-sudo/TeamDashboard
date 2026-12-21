@@ -100,11 +100,14 @@ Before pushing, present the **Final Release Report**:
 
 ---
 
-## 6. Automatic Post-Push Production Verification
+## 6. Automatic Post-Push Production & Full-System Live Verification
 
-After pushing to `main`:
-1. Verify `origin/main` contains the new commit.
-2. Verify Hostinger frontend (`https://dashboard.tolii.in/login`) returns `200 OK` and serves the updated build.
+Whenever backend code, database schemas, environment behavior, or frontend code is changed and pushed to `main`, it is a **mandatory permanent rule** to verify that the **entire live application**—not only the new change—is deployed and working properly:
+
+1. Verify `origin/main` contains the new commit and Hostinger Git deployment completed.
+2. Verify Hostinger frontend (`https://dashboard.tolii.in/login` and SPA routes) returns `200 OK` and serves the updated build without runtime errors.
 3. Verify Hostinger backend (`https://dashboard-api.tolii.in/api/health`) is healthy (`200 OK`, `"database":"mysql"`).
-4. Test the live production feature safely when safe test inputs/credentials are available.
-5. Explicitly report anything that could not be verified (`BLOCKED` / `NOT VERIFIED`). Never claim live success based solely on a local build.
+4. **Full Backend & Integration Sanity Verification:** Whenever any backend file is modified, verify that **all** existing production subsystems remain healthy and unbroken alongside the new/changed endpoints (auth/CORS, projects, tickets, dashboard, releases, notifications, WhatsApp automation, storage/attachments, and `/mcp` when enabled) using safe non-destructive checks.
+5. Verify every required database migration is applied on Hostinger MySQL (when DB changes were part of the release) before testing live endpoints that depend on new tables/columns.
+6. Test the live production feature safely when safe test inputs/credentials are available.
+7. Explicitly report anything that could not be verified (`BLOCKED` / `NOT VERIFIED`). Never assume or claim live success based solely on a local build or partial check.

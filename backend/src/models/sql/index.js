@@ -19,6 +19,9 @@ const WhatsappAuthKey = require('./WhatsappAuthKey')(sequelize);
 const WhatsappOutbox = require('./WhatsappOutbox')(sequelize);
 const Project = require('./Project')(sequelize);
 const ProjectMember = require('./ProjectMember')(sequelize);
+const McpCredential = require('./McpCredential')(sequelize);
+const McpAuditLog = require('./McpAuditLog')(sequelize);
+const McpIdempotencyKey = require('./McpIdempotencyKey')(sequelize);
 
 // Project <-> Users (Memberships & Creator)
 Project.belongsTo(User, { foreignKey: 'createdById', as: 'createdBy' });
@@ -127,6 +130,17 @@ TicketLink.belongsTo(Ticket, { foreignKey: 'sourceTicketId', as: 'sourceTicket' 
 TicketLink.belongsTo(Ticket, { foreignKey: 'targetTicketId', as: 'targetTicket' });
 TicketLink.belongsTo(User, { foreignKey: 'createdById', as: 'createdBy' });
 
+// MCP Credentials, Audit Logs, Idempotency Keys
+User.hasMany(McpCredential, { foreignKey: 'userId', as: 'mcpCredentials' });
+McpCredential.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+McpCredential.belongsTo(User, { foreignKey: 'createdById', as: 'createdBy' });
+McpCredential.hasMany(McpAuditLog, { foreignKey: 'credentialId', as: 'auditLogs' });
+McpAuditLog.belongsTo(McpCredential, { foreignKey: 'credentialId', as: 'credential' });
+McpAuditLog.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+McpAuditLog.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
+McpCredential.hasMany(McpIdempotencyKey, { foreignKey: 'credentialId', as: 'idempotencyKeys' });
+McpIdempotencyKey.belongsTo(McpCredential, { foreignKey: 'credentialId', as: 'credential' });
+
 module.exports = {
   sequelize,
   User,
@@ -148,4 +162,7 @@ module.exports = {
   WhatsappOutbox,
   Project,
   ProjectMember,
+  McpCredential,
+  McpAuditLog,
+  McpIdempotencyKey,
 };

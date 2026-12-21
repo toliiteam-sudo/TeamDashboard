@@ -151,7 +151,7 @@ Workspace rules in [AGENTS.md](file:///d:/HVK%20STUDIOS/TeamDashboard/AGENTS.md)
 2. **Local Implementation & Verification:** AI edits only relevant files, runs the app locally, verifies UI/API behavior, runs `npm test` and `npm run build --prefix frontend`.
 3. **Strict All-Pass Gate Before `main` Push:** AI **never** pushes to `main` if any mandatory check fails, is blocked, or is unverified.
 4. **Automatic Git Push to `main`:** Once every check passes and the diff & security scan are clean, AI commits and pushes directly to `origin main`. Hostinger deploys automatically from `main`.
-5. **Automatic Live Verification:** AI verifies `https://dashboard.tolii.in/login` and `https://dashboard-api.tolii.in/api/health` after push and reports any item that could not be verified.
+5. **Mandatory Full Live Production Verification:** Whenever any backend or frontend change is deployed, AI **must** verify that **all** live systems work cleanly—not just the single changed endpoint—including `https://dashboard.tolii.in/login`, `https://dashboard-api.tolii.in/api/health`, CORS/auth guards, all existing core features (projects, tickets, dashboard, releases, WhatsApp, storage), and the newly updated feature/endpoints, reporting any item that could not be verified.
 
 ### Hostinger Production Environment Variables
 In Hostinger hPanel (**Environment variables**), never commit `.env`—set production values directly in hPanel:
