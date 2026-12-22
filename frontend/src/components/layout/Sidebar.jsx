@@ -75,7 +75,8 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
           onClick={onCloseMobile}
           aria-label="Go to Team Dashboard home"
         >
-          <img src="/tolii-logo.png" alt="TOLII logo" className="tolii-brand-logo" />
+          <img src="/tolii-logo.png" alt="TOLII logo" className="tolii-brand-logo tolii-logo--light" />
+          <img src="/tolii-logo-dark.png" alt="TOLII logo" className="tolii-brand-logo tolii-logo--dark" />
           <div className="tolii-brand-text">
             <span className="tolii-brand-title">{activeProject?.name || 'Team Workspace'}</span>
             <span className="tolii-brand-sub">

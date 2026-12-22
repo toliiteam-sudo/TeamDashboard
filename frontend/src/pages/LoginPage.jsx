@@ -48,7 +48,8 @@ export function LoginPage() {
       <div className="tolii-login__left">
         <div className="tolii-login__form-container">
           <div className="tolii-login__brand">
-            <img src="/tolii-logo.png" alt="TOLII logo" className="tolii-login__brand-logo" />
+            <img src="/tolii-logo.png" alt="TOLII logo" className="tolii-login__brand-logo tolii-logo--light" />
+            <img src="/tolii-logo-dark.png" alt="TOLII logo" className="tolii-login__brand-logo tolii-logo--dark" />
             <div>
               <div className="tolii-login__brand-name">TOLII</div>
               <div className="tolii-login__brand-sub">Team Workspace</div>

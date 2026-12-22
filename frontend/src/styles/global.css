@@ -111,6 +111,18 @@ p {
   color: #6ee7b7;
 }
 
+.tolii-logo--dark {
+  display: none !important;
+}
+
+:root[data-theme='dark'] .tolii-logo--light {
+  display: none !important;
+}
+
+:root[data-theme='dark'] .tolii-logo--dark {
+  display: block !important;
+}
+
 .tolii-modal-meta-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
