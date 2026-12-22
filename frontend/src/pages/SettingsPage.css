@@ -531,3 +531,43 @@
   font-size: 12px;
   line-height: 1.45;
 }
+
+:root[data-theme='dark'] .tolii-wa-status-pill--connected,
+:root[data-theme='dark'] .tolii-mcp-chip--active {
+  background-color: var(--tolii-badge-verified-bg);
+  color: var(--tolii-badge-verified-text);
+}
+
+:root[data-theme='dark'] .tolii-wa-status-pill--qr,
+:root[data-theme='dark'] .tolii-mcp-chip--expired,
+:root[data-theme='dark'] .tolii-wa-warning-box,
+:root[data-theme='dark'] .tolii-mcp-warn {
+  background-color: var(--tolii-badge-done-bg);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--tolii-badge-done-text);
+}
+
+:root[data-theme='dark'] .tolii-wa-status-pill--disconnected,
+:root[data-theme='dark'] .tolii-mcp-chip--revoked {
+  background-color: var(--tolii-priority-critical-bg);
+  color: var(--tolii-priority-critical-text);
+}
+
+:root[data-theme='dark'] .tolii-wa-connected-box {
+  background-color: var(--tolii-badge-verified-bg);
+  border-color: rgba(22, 163, 106, 0.45);
+}
+
+:root[data-theme='dark'] .tolii-mcp-chip {
+  background-color: var(--tolii-light);
+  color: var(--tolii-ink);
+}
+
+:root[data-theme='dark'] .tolii-mcp-token-box {
+  background-color: var(--tolii-bg);
+  border-color: var(--tolii-line);
+}
+
+:root[data-theme='dark'] .tolii-switch__track {
+  background-color: #4b5563;
+}

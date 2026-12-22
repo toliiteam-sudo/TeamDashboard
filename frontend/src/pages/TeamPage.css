@@ -79,6 +79,18 @@
   background-color: #EFF4FF;
 }
 
+:root[data-theme='dark'] .tolii-member-kpi-box--completed {
+  background-color: var(--tolii-badge-verified-bg);
+}
+
+:root[data-theme='dark'] .tolii-member-kpi-box--total {
+  background-color: var(--tolii-soft);
+}
+
+:root[data-theme='dark'] .tolii-member-stat__val--green {
+  color: var(--tolii-badge-verified-text);
+}
+
 .tolii-member-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

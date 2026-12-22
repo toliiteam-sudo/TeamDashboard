@@ -29,6 +29,10 @@
   background-color: #F6F9FE;
 }
 
+:root[data-theme='dark'] .tolii-notif-row--unread {
+  background-color: rgba(96, 165, 250, 0.1);
+}
+
 .tolii-notif-icon {
   width: 34px;
   height: 34px;
@@ -44,6 +48,11 @@
 .tolii-notif-icon--danger {
   background-color: #FEE4E2;
   color: var(--tolii-red);
+}
+
+:root[data-theme='dark'] .tolii-notif-icon--danger {
+  background-color: var(--tolii-priority-critical-bg);
+  color: var(--tolii-priority-critical-text);
 }
 
 .tolii-notif-body {

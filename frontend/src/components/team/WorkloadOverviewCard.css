@@ -100,6 +100,22 @@
   color: #063E9E;
 }
 
+:root[data-theme='dark'] .tolii-workload-fill--active {
+  background-color: #3b82f6;
+}
+
+:root[data-theme='dark'] .tolii-wl-chip--completed,
+:root[data-theme='dark'] .tolii-wl-chip--completed strong {
+  background-color: var(--tolii-badge-verified-bg);
+  color: var(--tolii-badge-verified-text);
+}
+
+:root[data-theme='dark'] .tolii-wl-chip--total,
+:root[data-theme='dark'] .tolii-wl-chip--total strong {
+  background-color: var(--tolii-soft);
+  color: var(--tolii-blue);
+}
+
 @media (max-width: 780px) {
   .tolii-workload-metric-row {
     grid-template-columns: 1fr;

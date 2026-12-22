@@ -87,6 +87,10 @@
   transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
+:root[data-theme='dark'] .tolii-kanban-col {
+  background-color: #262626;
+}
+
 .tolii-kanban-col--dragover {
   background-color: var(--tolii-soft);
   border-color: var(--tolii-blue);
@@ -233,6 +237,11 @@
   border: 1px solid #F7DFB3;
   border-radius: var(--radius-md);
   padding: 10px 12px;
+}
+
+:root[data-theme='dark'] .tolii-verification-restricted {
+  background-color: var(--tolii-badge-done-bg);
+  border-color: rgba(245, 158, 11, 0.4);
 }
 
 .tolii-verification-restricted__title {
