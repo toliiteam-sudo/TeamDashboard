@@ -131,6 +131,13 @@ export function TeamPage() {
         </div>
         {hasRole(user, 'Administrator') && (
           <div className="tolii-page-actions">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => navigate('/settings?section=mcp')}
+            >
+              MCP Connect
+            </Button>
             <Button variant="primary" size="md" onClick={() => setInviteOpen(true)}>
               + Invite member
             </Button>

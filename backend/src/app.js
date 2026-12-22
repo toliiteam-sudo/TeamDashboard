@@ -16,6 +16,7 @@ const settingsRoutes = require('./routes/settingsRoutes');
 const whatsappRoutes = require('./routes/whatsappRoutes');
 const projectRoutes = require('./routes/projectRoutes');
 const mcpRoutes = require('./routes/mcpRoutes');
+const mcpCredentialRoutes = require('./routes/mcpCredentialRoutes');
 
 const app = express();
 app.disable('x-powered-by');
@@ -86,6 +87,7 @@ app.use('/api/releases', releaseRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/projects', projectRoutes);
+app.use('/api/mcp-credentials', mcpCredentialRoutes);
 app.use('/mcp', mcpRoutes);
 
 app.use('/api', (_req, res) => {

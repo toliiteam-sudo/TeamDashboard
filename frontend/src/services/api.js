@@ -397,4 +397,22 @@ export const api = {
     }),
   retryWhatsappOutbox: (id, options = {}) =>
     request(`/whatsapp/outbox/${id}/retry`, { method: 'POST', ...options }),
+  getMcpCredentials: (options = {}) =>
+    request('/mcp-credentials', { ...options, skipProjectHeader: true }),
+  createMcpCredential: (payload) =>
+    request('/mcp-credentials', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      skipProjectHeader: true,
+    }),
+  rotateMcpCredential: (id) =>
+    request(`/mcp-credentials/${id}/rotate`, {
+      method: 'POST',
+      skipProjectHeader: true,
+    }),
+  revokeMcpCredential: (id) =>
+    request(`/mcp-credentials/${id}/revoke`, {
+      method: 'POST',
+      skipProjectHeader: true,
+    }),
 };

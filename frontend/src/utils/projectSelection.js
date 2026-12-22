@@ -34,6 +34,7 @@ const GLOBAL_OR_PUBLIC_PREFIXES = [
   '/auth/',
   '/projects',
   '/settings',
+  '/mcp-credentials',
   '/users/invite',
   '/users/profile',
   '/whatsapp/connect',

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -9,6 +10,13 @@ import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useProject } from '../context/ProjectContext';
 import { hasRole } from '../utils/permissions';
+import {
+  buildAntigravityConfigJson,
+  buildMcpSetupMarkdown,
+  buildOpencodeConfigJson,
+  slugifyFilenamePart,
+  triggerTextDownload,
+} from '../utils/mcpSetupGenerator';
 import { api } from '../services/api';
 import './SettingsPage.css';
 
@@ -18,6 +26,7 @@ const SECTIONS = [
   { key: 'permissions', label: 'Team and Permissions' },
   { key: 'notifications', label: 'Notification Preferences' },
   { key: 'whatsapp', label: 'WhatsApp Automation', whatsappOnly: true },
+  { key: 'mcp', label: 'MCP Connect', adminOnly: true },
   { key: 'system', label: 'System Information' },
 ];
 
@@ -64,6 +73,7 @@ function ToggleSwitch({
 }
 
 export function SettingsPage() {
+  const [searchParams] = useSearchParams();
   const { user, updateCurrentUser } = useAuth();
   const { activeProjectId, activeProject, capabilities, isArchived } = useProject();
 
@@ -77,6 +87,7 @@ export function SettingsPage() {
     permissions: useRef(null),
     notifications: useRef(null),
     whatsapp: useRef(null),
+    mcp: useRef(null),
     system: useRef(null),
   };
 
@@ -107,6 +118,29 @@ export function SettingsPage() {
   const [permRole, setPermRole] = useState('Tester');
   const [permAdditionalRole, setPermAdditionalRole] = useState('');
   const [permWhatsappPhone, setPermWhatsappPhone] = useState('');
+
+  const [mcpState, setMcpState] = useState({
+    loading: false,
+    submitting: false,
+    busyId: null,
+    mcpEndpointUrl: 'https://dashboard-api.tolii.in/mcp',
+    dashboardUrl: 'https://dashboard.tolii.in',
+    credentials: [],
+    projects: [],
+    members: [],
+    recentAuditLogs: [],
+  });
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
+  const [mcpForm, setMcpForm] = useState({
+    userId: '',
+    name: '',
+    clientType: 'antigravity',
+    scopes: ['read', 'write'],
+    projectIdentifiers: [],
+    expiresDays: '90',
+  });
+  const [generatedKit, setGeneratedKit] = useState(null);
+  const [copiedFlag, setCopiedFlag] = useState('');
 
   const [waState, setWaState] = useState({
     loading: false,
@@ -197,6 +231,41 @@ export function SettingsPage() {
   useEffect(() => {
     loadSettingsData();
   }, [loadSettingsData]);
+
+  const loadMcpData = useCallback(async () => {
+    if (!isAdmin) return;
+    setMcpState((prev) => ({ ...prev, loading: true }));
+    try {
+      const res = await api.getMcpCredentials();
+      setMcpState((prev) => ({
+        ...prev,
+        loading: false,
+        mcpEndpointUrl: res.mcpEndpointUrl || prev.mcpEndpointUrl,
+        dashboardUrl: res.dashboardUrl || prev.dashboardUrl,
+        credentials: res.credentials || [],
+        projects: res.projects || [],
+        members: res.members || [],
+        recentAuditLogs: res.recentAuditLogs || [],
+      }));
+    } catch (err) {
+      setMcpState((prev) => ({ ...prev, loading: false }));
+      setError(err.message || 'Could not load MCP Connect credentials.');
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    loadMcpData();
+  }, [loadMcpData]);
+
+  useEffect(() => {
+    const requestedSection = searchParams.get('section');
+    if (requestedSection === 'mcp' && isAdmin) {
+      setActiveSection('mcp');
+      setTimeout(() => {
+        sectionRefs.mcp?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
+    }
+  }, [searchParams, isAdmin]);
 
   useEffect(() => {
     setWaState((prev) => ({
@@ -465,6 +534,163 @@ export function SettingsPage() {
     }
   };
 
+  const openMakeMcpModal = (targetMember = null) => {
+    const chosenUser = targetMember || mcpState.members[0] || members[0] || user;
+    const chosenId = chosenUser?._id || chosenUser?.id || '';
+    const firstName = String(chosenUser?.name || 'Member').trim().split(/\s+/)[0];
+    setMcpForm({
+      userId: chosenId ? String(chosenId) : '',
+      name: `${firstName} Antigravity`,
+      clientType: 'antigravity',
+      scopes: ['read', 'write'],
+      projectIdentifiers: [],
+      expiresDays: '90',
+    });
+    setMcpModalOpen(true);
+  };
+
+  const handleToggleMcpScope = (scopeKey) => {
+    if (scopeKey === 'read') return;
+    setMcpForm((prev) => {
+      const exists = prev.scopes.includes(scopeKey);
+      const next = exists
+        ? prev.scopes.filter((s) => s !== scopeKey)
+        : [...prev.scopes, scopeKey];
+      return { ...prev, scopes: next };
+    });
+  };
+
+  const handleToggleMcpProject = (projKey) => {
+    setMcpForm((prev) => {
+      const exists = prev.projectIdentifiers.includes(projKey);
+      return {
+        ...prev,
+        projectIdentifiers: exists
+          ? prev.projectIdentifiers.filter((k) => k !== projKey)
+          : [...prev.projectIdentifiers, projKey],
+      };
+    });
+  };
+
+  const handleCreateMcpCredential = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    setMcpState((prev) => ({ ...prev, submitting: true }));
+    try {
+      const res = await api.createMcpCredential({
+        userId: Number(mcpForm.userId),
+        name: mcpForm.name,
+        clientType: mcpForm.clientType,
+        scopes: mcpForm.scopes,
+        projectIdentifiers: mcpForm.projectIdentifiers,
+        expiresDays: mcpForm.expiresDays === 'never' ? null : Number(mcpForm.expiresDays),
+      });
+      setMcpState((prev) => ({ ...prev, submitting: false }));
+      setMcpModalOpen(false);
+      setGeneratedKit(res);
+      setCopiedFlag('');
+      await loadMcpData();
+    } catch (err) {
+      setMcpState((prev) => ({ ...prev, submitting: false }));
+      setError(err.message || 'Could not generate MCP token.');
+    }
+  };
+
+  const handleRotateMcpCredential = async (cred) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `Rotate token for "${cred.name}" (${cred.user?.name})? The current token will stop working immediately.`
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setNotice('');
+    setMcpState((prev) => ({ ...prev, busyId: cred.id }));
+    try {
+      const res = await api.rotateMcpCredential(cred.id);
+      setMcpState((prev) => ({ ...prev, busyId: null }));
+      setGeneratedKit(res);
+      setCopiedFlag('');
+      await loadMcpData();
+    } catch (err) {
+      setMcpState((prev) => ({ ...prev, busyId: null }));
+      setError(err.message || 'Could not rotate MCP token.');
+    }
+  };
+
+  const handleRevokeMcpCredential = async (cred) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `Revoke MCP access for "${cred.name}" (${cred.user?.name})? Any AI client using this token will lose access immediately.`
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setNotice('');
+    setMcpState((prev) => ({ ...prev, busyId: cred.id }));
+    try {
+      await api.revokeMcpCredential(cred.id);
+      setMcpState((prev) => ({ ...prev, busyId: null }));
+      setNotice(`MCP credential "${cred.name}" has been revoked.`);
+      await loadMcpData();
+    } catch (err) {
+      setMcpState((prev) => ({ ...prev, busyId: null }));
+      setError(err.message || 'Could not revoke MCP credential.');
+    }
+  };
+
+  const handleCopyKitValue = async (label, value) => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    await navigator.clipboard.writeText(value);
+    setCopiedFlag(label);
+    setTimeout(() => setCopiedFlag(''), 2500);
+  };
+
+  const handleDownloadSetupFile = () => {
+    if (!generatedKit) return;
+    const memberSlug = slugifyFilenamePart(generatedKit.credential?.user?.name, 'member');
+    const clientSlug = slugifyFilenamePart(generatedKit.credential?.clientType, 'mcp');
+    const content = buildMcpSetupMarkdown({
+      credential: generatedKit.credential,
+      rawToken: generatedKit.rawToken,
+      mcpUrl: generatedKit.mcpEndpointUrl,
+      dashboardUrl: generatedKit.dashboardUrl,
+    });
+    triggerTextDownload(
+      `TOLII_MCP_CONNECT_${memberSlug}-${clientSlug}.md`,
+      content,
+      'text/markdown;charset=utf-8'
+    );
+  };
+
+  const handleDownloadJsonSnippet = (kind) => {
+    if (!generatedKit) return;
+    if (kind === 'antigravity') {
+      triggerTextDownload(
+        'mcp_config.json',
+        buildAntigravityConfigJson({
+          rawToken: generatedKit.rawToken,
+          mcpUrl: generatedKit.mcpEndpointUrl,
+        }),
+        'application/json;charset=utf-8'
+      );
+      return;
+    }
+    triggerTextDownload(
+      'opencode.json',
+      buildOpencodeConfigJson({
+        rawToken: generatedKit.rawToken,
+        mcpUrl: generatedKit.mcpEndpointUrl,
+      }),
+      'application/json;charset=utf-8'
+    );
+  };
+
   return (
     <AppShell breadcrumb="Settings">
       <div className="tolii-page-header">
@@ -492,7 +718,11 @@ export function SettingsPage() {
       <div className="tolii-settings-grid">
         {/* Left Section Nav */}
         <Card padding="none" className="tolii-settings-nav">
-          {SECTIONS.filter((sec) => !sec.whatsappOnly || canSeeWhatsapp).map((sec) => (
+          {SECTIONS.filter((sec) => {
+            if (sec.whatsappOnly && !canSeeWhatsapp) return false;
+            if (sec.adminOnly && !isAdmin) return false;
+            return true;
+          }).map((sec) => (
             <button
               key={sec.key}
               type="button"
@@ -625,19 +855,30 @@ export function SettingsPage() {
                       {m.whatsappPhone ? ` · WA: +${m.whatsappPhone}` : ''}
                     </span>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={!hasRole(user, 'Administrator')}
-                    onClick={() => {
-                      setPermModalUser(m);
-                      setPermRole(m.role);
-                      setPermAdditionalRole(m.additionalRole || '');
-                      setPermWhatsappPhone(m.whatsappPhone || '');
-                    }}
-                  >
-                    Edit permissions
-                  </Button>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {isAdmin && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openMakeMcpModal(m)}
+                      >
+                        Make MCP
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={!hasRole(user, 'Administrator')}
+                      onClick={() => {
+                        setPermModalUser(m);
+                        setPermRole(m.role);
+                        setPermAdditionalRole(m.additionalRole || '');
+                        setPermWhatsappPhone(m.whatsappPhone || '');
+                      }}
+                    >
+                      Edit permissions
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -995,7 +1236,125 @@ export function SettingsPage() {
             </Card>
           )}
 
-          {/* 6. System Information */}
+          {/* 6. MCP Connect (Global Administrator Only) */}
+          {isAdmin && (
+            <Card className="tolii-settings-card" ref={sectionRefs.mcp}>
+              <div className="tolii-wa-header">
+                <div>
+                  <h2 className="tolii-settings-card__title">MCP Connect · AI Agent Tokens</h2>
+                  <p className="tolii-settings-card__sub">
+                    Administrator only · Issue member-specific MCP tokens and download ready-to-use setup kits for Antigravity or OpenCode.
+                  </p>
+                </div>
+                <Button variant="primary" size="sm" onClick={() => openMakeMcpModal()}>
+                  + Make MCP for Member
+                </Button>
+              </div>
+
+              <div className="tolii-mcp-warn">
+                <strong>Endpoint:</strong> <code>{mcpState.mcpEndpointUrl}</code> · Tokens carry the exact role permissions &amp; project access of the selected member. Plaintext tokens are shown <strong>once</strong> at creation or rotation and never stored in the database.
+              </div>
+
+              <div className="tolii-wa-block">
+                <div className="tolii-wa-step-title">
+                  Issued Credentials ({mcpState.credentials.length})
+                </div>
+                {mcpState.loading ? (
+                  <div className="tolii-wa-qr-hint">Loading MCP credentials...</div>
+                ) : mcpState.credentials.length === 0 ? (
+                  <div className="tolii-wa-qr-hint">
+                    No MCP credentials generated yet. Click &ldquo;+ Make MCP for Member&rdquo; to issue one.
+                  </div>
+                ) : (
+                  <div className="tolii-mcp-list">
+                    {mcpState.credentials.map((cred) => {
+                      const statusClass =
+                        cred.status === 'ACTIVE'
+                          ? 'tolii-mcp-chip--active'
+                          : cred.status === 'REVOKED'
+                          ? 'tolii-mcp-chip--revoked'
+                          : 'tolii-mcp-chip--expired';
+                      const projectText =
+                        Array.isArray(cred.allowedProjects) && cred.allowedProjects.length > 0
+                          ? cred.allowedProjects.map((p) => p.projectKey).join(', ')
+                          : 'All authorized projects';
+                      return (
+                        <div key={cred.id} className="tolii-mcp-row">
+                          <div className="tolii-mcp-row__main">
+                            <div className="tolii-mcp-row__title">
+                              <span>{cred.name}</span>
+                              <span className={`tolii-mcp-chip ${statusClass}`}>{cred.status}</span>
+                              <span className="tolii-mcp-chip">{cred.clientType}</span>
+                            </div>
+                            <div className="tolii-mcp-row__meta">
+                              <strong>{cred.user?.name}</strong> ({cred.user?.email}) · Role:{' '}
+                              {cred.user?.role} · Prefix: <code>{cred.tokenPrefix}...</code>
+                            </div>
+                            <div className="tolii-mcp-row__meta">
+                              Scopes: <code>{(cred.scopes || []).join(', ')}</code> · Projects:{' '}
+                              {projectText} · Expires:{' '}
+                              {cred.expiresAt
+                                ? new Date(cred.expiresAt).toLocaleDateString()
+                                : 'Never'}
+                              {cred.lastUsedAt
+                                ? ` · Last used: ${new Date(cred.lastUsedAt).toLocaleString()}`
+                                : ' · Never used yet'}
+                            </div>
+                          </div>
+                          {cred.status !== 'REVOKED' && (
+                            <div className="tolii-mcp-row__actions">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                loading={mcpState.busyId === cred.id}
+                                onClick={() => handleRotateMcpCredential(cred)}
+                              >
+                                Rotate
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                loading={mcpState.busyId === cred.id}
+                                onClick={() => handleRevokeMcpCredential(cred)}
+                              >
+                                Revoke
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {mcpState.recentAuditLogs.length > 0 && (
+                <div className="tolii-wa-block">
+                  <div className="tolii-wa-step-title">Recent MCP Audit Trail</div>
+                  <div className="tolii-wa-outbox-list">
+                    {mcpState.recentAuditLogs.slice(0, 8).map((log) => (
+                      <div key={log.id} className="tolii-wa-outbox-row">
+                        <div className="tolii-wa-outbox-info">
+                          <span className="tolii-wa-outbox-type">
+                            {log.toolName} · {log.status.toUpperCase()}
+                            {log.targetRef ? ` · ${log.targetRef}` : ''}
+                          </span>
+                          <span className="tolii-wa-outbox-err">
+                            {log.user?.name || 'Anonymous'}
+                            {log.project ? ` · ${log.project.projectKey}` : ''} ·{' '}
+                            {new Date(log.createdAt).toLocaleString()}
+                            {log.errorMessage ? ` · ${log.errorMessage}` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Card>
+          )}
+
+          {/* 7. System Information */}
           <Card className="tolii-settings-card" ref={sectionRefs.system}>
             <h2 className="tolii-settings-card__title">System Information</h2>
             <div className="tolii-sys-lines">
@@ -1092,6 +1451,218 @@ export function SettingsPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Make MCP for Member Modal */}
+      <Modal
+        open={mcpModalOpen}
+        onClose={() => setMcpModalOpen(false)}
+        title="Make MCP Token for Team Member"
+        width={480}
+      >
+        <form
+          onSubmit={handleCreateMcpCredential}
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+        >
+          <Select
+            label="Team Member"
+            value={mcpForm.userId}
+            onChange={(e) => {
+              const uid = e.target.value;
+              const picked =
+                (mcpState.members.length > 0 ? mcpState.members : members).find(
+                  (u) => String(u.id || u._id) === String(uid)
+                ) || null;
+              const firstName = String(picked?.name || 'Member').trim().split(/\s+/)[0];
+              setMcpForm((prev) => ({
+                ...prev,
+                userId: uid,
+                name: `${firstName} ${
+                  prev.clientType === 'opencode'
+                    ? 'OpenCode'
+                    : prev.clientType === 'opencode-mobile'
+                    ? 'OpenCode Mobile'
+                    : 'Antigravity'
+                }`,
+              }));
+            }}
+            options={(mcpState.members.length > 0 ? mcpState.members : members).map((u) => ({
+              value: String(u.id || u._id),
+              label: `${u.name} (${u.role}) · ${u.email}`,
+            }))}
+          />
+
+          <Select
+            label="AI Client Target"
+            value={mcpForm.clientType}
+            onChange={(e) => {
+              const ct = e.target.value;
+              const picked =
+                (mcpState.members.length > 0 ? mcpState.members : members).find(
+                  (u) => String(u.id || u._id) === String(mcpForm.userId)
+                ) || null;
+              const firstName = String(picked?.name || 'Member').trim().split(/\s+/)[0];
+              const suffix =
+                ct === 'opencode'
+                  ? 'OpenCode'
+                  : ct === 'opencode-mobile'
+                  ? 'OpenCode Mobile'
+                  : ct === 'antigravity'
+                  ? 'Antigravity'
+                  : 'MCP';
+              setMcpForm((prev) => ({
+                ...prev,
+                clientType: ct,
+                name: `${firstName} ${suffix}`,
+              }));
+            }}
+            options={[
+              { value: 'antigravity', label: 'Google Antigravity (Laptop)' },
+              { value: 'opencode', label: 'OpenCode Desktop / CLI' },
+              { value: 'opencode-mobile', label: 'OpenCode Mobile (Phone)' },
+              { value: 'other', label: 'Other MCP Client' },
+            ]}
+          />
+
+          <Input
+            label="Credential Label"
+            required
+            placeholder="e.g. Hetal Antigravity"
+            value={mcpForm.name}
+            onChange={(e) => setMcpForm((prev) => ({ ...prev, name: e.target.value }))}
+          />
+
+          <div>
+            <div className="tolii-wa-step-title" style={{ marginBottom: '6px' }}>
+              Token Scopes
+            </div>
+            <div className="tolii-mcp-check-grid">
+              <label className="tolii-mcp-check">
+                <input type="checkbox" checked readOnly /> read (required)
+              </label>
+              <label className="tolii-mcp-check">
+                <input
+                  type="checkbox"
+                  checked={mcpForm.scopes.includes('write')}
+                  onChange={() => handleToggleMcpScope('write')}
+                />{' '}
+                write (create/update/comment)
+              </label>
+              <label className="tolii-mcp-check">
+                <input
+                  type="checkbox"
+                  checked={mcpForm.scopes.includes('delete')}
+                  onChange={() => handleToggleMcpScope('delete')}
+                />{' '}
+                delete (Admin delete/unlink only)
+              </label>
+            </div>
+          </div>
+
+          {mcpState.projects.length > 0 && (
+            <div>
+              <div className="tolii-wa-step-title" style={{ marginBottom: '6px' }}>
+                Restrict Projects (leave unchecked for all authorized projects)
+              </div>
+              <div className="tolii-mcp-check-grid">
+                {mcpState.projects.map((p) => (
+                  <label key={p.id} className="tolii-mcp-check">
+                    <input
+                      type="checkbox"
+                      checked={mcpForm.projectIdentifiers.includes(p.projectKey)}
+                      onChange={() => handleToggleMcpProject(p.projectKey)}
+                    />{' '}
+                    {p.projectKey} · {p.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <Select
+            label="Expiration"
+            value={mcpForm.expiresDays}
+            onChange={(e) => setMcpForm((prev) => ({ ...prev, expiresDays: e.target.value }))}
+            options={[
+              { value: '30', label: '30 days (High security)' },
+              { value: '90', label: '90 days (Recommended)' },
+              { value: '180', label: '180 days' },
+              { value: '365', label: '1 year' },
+              { value: 'never', label: 'Never expires (Admin only recommended)' },
+            ]}
+          />
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+            <Button variant="secondary" onClick={() => setMcpModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" loading={mcpState.submitting}>
+              Generate Token &amp; Setup File
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* One-Time Generated Token & Setup Kit Modal */}
+      <Modal
+        open={Boolean(generatedKit)}
+        onClose={() => setGeneratedKit(null)}
+        title={`MCP Setup Kit Ready · ${generatedKit?.credential?.user?.name || ''}`}
+        width={540}
+      >
+        {generatedKit && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className="tolii-mcp-warn">
+              <strong>Shown once only:</strong> Save or download the setup file below now. After closing this dialog, the full Bearer token can never be retrieved again (only rotated).
+            </div>
+
+            <div>
+              <div className="tolii-wa-step-title" style={{ marginBottom: '4px' }}>
+                Bearer Token
+              </div>
+              <div className="tolii-mcp-token-box">{generatedKit.rawToken}</div>
+            </div>
+
+            <div className="tolii-wa-actions">
+              <Button variant="primary" size="sm" onClick={handleDownloadSetupFile}>
+                Download AI Setup File (.md)
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleDownloadJsonSnippet('antigravity')}
+              >
+                Download mcp_config.json
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleDownloadJsonSnippet('opencode')}
+              >
+                Download opencode.json
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleCopyKitValue('token', generatedKit.rawToken)}
+              >
+                {copiedFlag === 'token' ? 'Token Copied!' : 'Copy Token'}
+              </Button>
+            </div>
+
+            <div className="tolii-wa-qr-hint">
+              Send the downloaded <code>.md</code> file privately to{' '}
+              <strong>{generatedKit.credential?.user?.name}</strong>. They can drop it directly into Antigravity or OpenCode and ask:{' '}
+              <em>&ldquo;Connect TOLII MCP using this file and delete the setup file after verifying.&rdquo;</em>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button variant="primary" size="sm" onClick={() => setGeneratedKit(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </AppShell>
   );
