@@ -166,3 +166,27 @@ export function MenuIcon({ size = 18 }) {
     </svg>
   );
 }
+
+export function SunIcon({ size = 15 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="8" cy="8" r="3" />
+      <line x1="8" y1="1.6" x2="8" y2="3" />
+      <line x1="8" y1="13" x2="8" y2="14.4" />
+      <line x1="1.6" y1="8" x2="3" y2="8" />
+      <line x1="13" y1="8" x2="14.4" y2="8" />
+      <line x1="3.5" y1="3.5" x2="4.5" y2="4.5" />
+      <line x1="11.5" y1="11.5" x2="12.5" y2="12.5" />
+      <line x1="12.5" y1="3.5" x2="11.5" y2="4.5" />
+      <line x1="4.5" y1="11.5" x2="3.5" y2="12.5" />
+    </svg>
+  );
+}
+
+export function MoonIcon({ size = 15 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M13.2 9.9A5.4 5.4 0 0 1 6.1 2.8a5.4 5.4 0 1 0 7.1 7.1z" />
+    </svg>
+  );
+}

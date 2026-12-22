@@ -37,9 +37,9 @@
 
 /* Primary */
 .tolii-btn--primary {
-  background-color: var(--tolii-blue);
-  color: var(--tolii-white);
-  border-color: var(--tolii-blue);
+  background-color: var(--tolii-primary-bg, var(--tolii-blue));
+  color: #ffffff;
+  border-color: var(--tolii-primary-bg, var(--tolii-blue));
 }
 
 .tolii-btn--primary:hover:not(:disabled) {
@@ -66,7 +66,7 @@
 .tolii-btn--primary.tolii-btn--danger {
   background-color: var(--tolii-red);
   border-color: var(--tolii-red);
-  color: var(--tolii-white);
+  color: #ffffff;
 }
 
 /* Secondary */

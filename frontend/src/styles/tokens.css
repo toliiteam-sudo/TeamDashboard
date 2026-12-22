@@ -68,4 +68,54 @@
   /* Layout Dimensions */
   --sidebar-width: 210px;
   --topbar-height: 56px;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'],
+:root:has(> head > meta[name='color-scheme'][content='dark']) {
+  color-scheme: dark;
+
+  /* Dark Theme (#2b2b2b surface, not pure black) */
+  --tolii-blue: #60a5fa;
+  --tolii-primary-bg: #1d4ed8;
+  --tolii-navy: #1e40af;
+  --tolii-soft: rgba(96, 165, 250, 0.16);
+  --tolii-light: #353535;
+  --tolii-bg: #232323;
+  --tolii-white: #2b2b2b;
+  --tolii-surface: #2b2b2b;
+  --tolii-ink: #f1f3f5;
+  --tolii-muted: #b0b7c3;
+  --tolii-line: #3e3e3e;
+  --tolii-grey: #8a94a6;
+
+  /* Semantic Surface & Badge Tints */
+  --tolii-badge-todo-bg: #363636;
+  --tolii-badge-todo-text: #d0d5dd;
+  --tolii-badge-progress-bg: rgba(96, 165, 250, 0.18);
+  --tolii-badge-progress-text: #93c5fd;
+  --tolii-badge-done-bg: rgba(245, 158, 11, 0.18);
+  --tolii-badge-done-text: #fcd34d;
+  --tolii-badge-verified-bg: rgba(22, 163, 106, 0.2);
+  --tolii-badge-verified-text: #6ee7b7;
+
+  --tolii-priority-low-bg: #363636;
+  --tolii-priority-low-text: #d0d5dd;
+  --tolii-priority-medium-bg: rgba(96, 165, 250, 0.18);
+  --tolii-priority-medium-text: #93c5fd;
+  --tolii-priority-high-bg: rgba(245, 158, 11, 0.18);
+  --tolii-priority-high-text: #fcd34d;
+  --tolii-priority-critical-bg: rgba(217, 45, 32, 0.22);
+  --tolii-priority-critical-text: #fca5a5;
+
+  /* Avatar Tones */
+  --tolii-avatar-blue-bg: rgba(96, 165, 250, 0.2);
+  --tolii-avatar-blue-text: #93c5fd;
+  --tolii-avatar-purple-bg: rgba(168, 85, 247, 0.22);
+  --tolii-avatar-purple-text: #d8b4fe;
+  --tolii-avatar-green-bg: rgba(22, 163, 106, 0.22);
+  --tolii-avatar-green-text: #6ee7b7;
+
+  --focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.25);
 }

@@ -99,6 +99,18 @@ p {
   margin-bottom: var(--space-4);
 }
 
+:root[data-theme='dark'] .tolii-error-banner {
+  background-color: rgba(217, 45, 32, 0.16);
+  border-color: rgba(217, 45, 32, 0.4);
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .tolii-success-banner {
+  background-color: rgba(22, 163, 106, 0.16);
+  border-color: rgba(22, 163, 106, 0.4);
+  color: #6ee7b7;
+}
+
 .tolii-modal-meta-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

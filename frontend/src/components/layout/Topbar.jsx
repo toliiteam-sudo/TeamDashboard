@@ -3,9 +3,10 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useProject } from '../../context/ProjectContext';
 import { Avatar } from '../ui/Avatar';
-import { BellIcon, MenuIcon, SearchIcon } from '../ui/Icons';
+import { BellIcon, MenuIcon, MoonIcon, SearchIcon, SunIcon } from '../ui/Icons';
 import { getBreadcrumbs } from '../../utils/breadcrumbs';
 import { api } from '../../services/api';
+import { applyTheme, getStoredTheme, THEME_STORAGE_KEY, toggleThemeValue } from '../../utils/theme';
 import './Topbar.css';
 
 export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
@@ -19,6 +20,21 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchWrapRef = useRef(null);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [theme, setTheme] = useState(() => getStoredTheme());
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const handleStorage = (e) => {
+      if (e.key === THEME_STORAGE_KEY) {
+        setTheme(e.newValue === 'dark' ? 'dark' : 'light');
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -235,6 +251,17 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
           title="Help & Workspace Guide"
         >
           <span className="tolii-topbar-help-mark">?</span>
+        </button>
+
+        <button
+          type="button"
+          className="tolii-topbar-bell tolii-topbar-theme-btn"
+          onClick={() => setTheme((prev) => toggleThemeValue(prev))}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          aria-pressed={theme === 'dark'}
+          title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        >
+          {theme === 'dark' ? <SunIcon size={15} /> : <MoonIcon size={15} />}
         </button>
 
         <button

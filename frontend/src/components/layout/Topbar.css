@@ -323,6 +323,18 @@
     min-width: 64px;
   }
 
+  .tolii-topbar-bell,
+  .tolii-topbar__menu-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .tolii-topbar-profile-btn .tolii-avatar--md {
+    width: 30px;
+    height: 30px;
+    font-size: 11px;
+  }
+
   .tolii-breadcrumb__root,
   .tolii-breadcrumb__sep {
     display: none;
