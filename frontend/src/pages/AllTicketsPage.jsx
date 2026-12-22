@@ -437,6 +437,7 @@ export function AllTicketsPage() {
                             <Avatar
                               initial={primaryAssignee.avatarInitial}
                               tone={primaryAssignee.avatarTone}
+                              src={primaryAssignee.avatarUrl}
                               size="sm"
                             />
                             <span>{primaryAssignee.name}</span>
@@ -451,6 +452,7 @@ export function AllTicketsPage() {
                             <Avatar
                               initial={t.reporter.avatarInitial}
                               tone={t.reporter.avatarTone}
+                              src={t.reporter.avatarUrl}
                               size="sm"
                             />
                             <span>{t.reporter.name}</span>

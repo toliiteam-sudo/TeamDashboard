@@ -41,6 +41,14 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const signInWithGoogle = async (credential) => {
+    const data = await api.loginWithGoogle(credential);
+    localStorage.setItem('tolii_token', data.token);
+    localStorage.setItem('tolii_user', JSON.stringify(data.user));
+    setUser(data.user);
+    return data.user;
+  };
+
   const updateCurrentUser = (nextUser) => {
     localStorage.setItem('tolii_user', JSON.stringify(nextUser));
     setUser(nextUser);
@@ -53,7 +61,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signOut, updateCurrentUser }}>
+    <AuthContext.Provider value={{ user, loading, signIn, signInWithGoogle, signOut, updateCurrentUser }}>
       {children}
     </AuthContext.Provider>
   );

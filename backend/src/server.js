@@ -1,5 +1,5 @@
 require('./config/loadEnv');
-const { sequelize } = require('./models/sql');
+const { sequelize, User } = require('./models/sql');
 const { getJwtSecret } = require('./middleware/auth');
 const app = require('./app');
 const whatsappService = require('./services/whatsappService');
@@ -11,6 +11,13 @@ const startServer = async () => {
   try {
     getJwtSecret();
     await sequelize.authenticate();
+    const userColumns = await sequelize.getQueryInterface().describeTable('users');
+    if (!userColumns.avatar_url) {
+      User.removeAttribute('avatarUrl');
+      console.warn(
+        '[startup] users.avatar_url column not found; continuing without avatarUrl until migration 202612220001 runs.'
+      );
+    }
     const [rows] = await sequelize.query('SELECT VERSION() AS version');
     console.log(
       `MySQL 8 connected (${rows[0].version}) -> ${process.env.DB_NAME || 'tolii_workspace'}`

@@ -123,6 +123,7 @@ export function MemberWorkloadPage() {
               <Avatar
                 initial={activeMember.user.avatarInitial}
                 tone={activeMember.user.avatarTone}
+                src={activeMember.user.avatarUrl}
                 size="md"
               />
               <span className="tolii-member-inline-stat">
@@ -205,6 +206,7 @@ export function MemberWorkloadPage() {
                               <Avatar
                                 initial={member.avatarInitial}
                                 tone={member.avatarTone}
+                                src={member.avatarUrl}
                                 size="sm"
                               />
                               <span>{member.name}</span>

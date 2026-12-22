@@ -411,6 +411,7 @@ export function KanbanBoardPage() {
                               <Avatar
                                 initial={primaryAssignee.avatarInitial}
                                 tone={primaryAssignee.avatarTone}
+                                src={primaryAssignee.avatarUrl}
                                 size="sm"
                               />
                             )}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -9,7 +9,7 @@ import { EyeIcon, EyeOffIcon, LockIcon } from '../components/ui/Icons';
 import './LoginPage.css';
 
 export function LoginPage() {
-  const { signIn } = useAuth();
+  const { signIn, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -18,10 +18,84 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [infoNotice, setInfoNotice] = useState('');
+  const [googleClientId, setGoogleClientId] = useState(
+    () => (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim()
+  );
+  const googleBtnRef = useRef(null);
 
   useEffect(() => {
     api.warmUp();
-  }, []);
+    if (!googleClientId) {
+      api
+        .getGoogleAuthConfig()
+        .then((res) => {
+          if (res?.enabled && res.clientId) setGoogleClientId(res.clientId);
+        })
+        .catch(() => {});
+    }
+  }, [googleClientId]);
+
+  useEffect(() => {
+    if (!googleClientId || !googleBtnRef.current) return undefined;
+    let cancelled = false;
+
+    const initGoogleButton = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (!response?.credential) return;
+          setError('');
+          setInfoNotice('');
+          setLoading(true);
+          try {
+            await signInWithGoogle(response.credential);
+            navigate('/');
+          } catch (err) {
+            setError(err.message || 'Google sign-in failed.');
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+      googleBtnRef.current.innerHTML = '';
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 340,
+        text: 'signin_with',
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initGoogleButton();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const existingScript = document.querySelector('script[data-google-gsi="true"]');
+    if (existingScript) {
+      existingScript.addEventListener('load', initGoogleButton);
+      return () => {
+        cancelled = true;
+        existingScript.removeEventListener('load', initGoogleButton);
+      };
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.dataset.googleGsi = 'true';
+    script.addEventListener('load', initGoogleButton);
+    document.head.appendChild(script);
+
+    return () => {
+      cancelled = true;
+      script.removeEventListener('load', initGoogleButton);
+    };
+  }, [googleClientId, navigate, signInWithGoogle]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -122,6 +196,15 @@ export function LoginPage() {
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
+
+          {googleClientId && (
+            <>
+              <div className="tolii-login__divider">
+                <span>or</span>
+              </div>
+              <div ref={googleBtnRef} className="tolii-login__google-wrap" />
+            </>
+          )}
 
           <div className="tolii-login__private-note">
             <LockIcon size={13} />

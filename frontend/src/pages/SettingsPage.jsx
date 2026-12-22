@@ -752,6 +752,7 @@ export function SettingsPage() {
                 <Avatar
                   initial={(name || 'K').charAt(0).toUpperCase()}
                   tone={avatarTone}
+                  src={user?.avatarUrl}
                   size="md"
                 />
                 <span>Profile avatar</span>
@@ -842,6 +843,7 @@ export function SettingsPage() {
                     <Avatar
                       initial={m.avatarInitial}
                       tone={m.avatarTone}
+                      src={m.avatarUrl}
                       size="sm"
                     />
                     <span className="tolii-perm-row__name">{m.name}</span>

@@ -52,6 +52,12 @@ module.exports = (sequelize) => {
         defaultValue: 'blue',
         field: 'avatar_tone',
       },
+      avatarUrl: {
+        type: DataTypes.STRING(512),
+        allowNull: true,
+        defaultValue: null,
+        field: 'avatar_url',
+      },
       isActive: {
         type: DataTypes.BOOLEAN,
         allowNull: false,

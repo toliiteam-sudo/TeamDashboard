@@ -431,6 +431,7 @@ export function DashboardPage() {
                       <Avatar
                         initial={act.actor?.avatarInitial || 'T'}
                         tone={act.actor?.avatarTone || 'blue'}
+                        src={act.actor?.avatarUrl}
                         size="sm"
                       />
                       <div>
@@ -581,6 +582,7 @@ export function DashboardPage() {
                             <Avatar
                               initial={assignee.avatarInitial}
                               tone={assignee.avatarTone}
+                              src={assignee.avatarUrl}
                               size="sm"
                             />
                             <span>{assignee.name}</span>

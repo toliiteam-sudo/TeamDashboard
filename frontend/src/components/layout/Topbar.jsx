@@ -275,6 +275,7 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
           <Avatar
             initial={user?.avatarInitial || 'K'}
             tone={user?.avatarTone || 'green'}
+            src={user?.avatarUrl}
             size="md"
           />
         </button>

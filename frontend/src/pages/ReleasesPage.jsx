@@ -253,6 +253,7 @@ export function ReleasesPage() {
                           <Avatar
                             initial={rel.createdBy?.avatarInitial || 'K'}
                             tone={rel.createdBy?.avatarTone || 'green'}
+                            src={rel.createdBy?.avatarUrl}
                             size="sm"
                           />
                           <span>{rel.createdBy?.name || 'Kuldip'}</span>

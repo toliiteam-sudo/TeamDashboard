@@ -173,6 +173,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
             <Avatar
               initial={user?.avatarInitial || 'K'}
               tone={user?.avatarTone || 'green'}
+              src={user?.avatarUrl}
               size="md"
             />
             <div className="tolii-sidebar-user__meta">

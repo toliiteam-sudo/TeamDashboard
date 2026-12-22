@@ -733,6 +733,7 @@ export function TicketDetailPage() {
                                 <Avatar
                                   initial={childAssignee.avatarInitial}
                                   tone={childAssignee.avatarTone}
+                                  src={childAssignee.avatarUrl}
                                   size="sm"
                                 />
                               )}
@@ -938,6 +939,7 @@ export function TicketDetailPage() {
                       <Avatar
                         initial={c.author?.avatarInitial || 'U'}
                         tone={c.author?.avatarTone || 'blue'}
+                        src={c.author?.avatarUrl}
                         size="sm"
                       />
                       <div className="tolii-comment-body">
@@ -1355,7 +1357,7 @@ export function TicketDetailPage() {
                         )
                       }
                     />
-                    <Avatar initial={u.avatarInitial} tone={u.avatarTone} size="sm" />
+                    <Avatar initial={u.avatarInitial} tone={u.avatarTone} src={u.avatarUrl} size="sm" />
                     <span style={{ fontWeight: 600, fontSize: '13px' }}>{u.name}</span>
                     <span style={{ marginLeft: 'auto', fontSize: '11.5px', color: 'var(--tolii-muted)' }}>
                       {u.displayRole || u.role}

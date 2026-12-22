@@ -207,6 +207,7 @@ export function MyTasksPage() {
                               <Avatar
                                 initial={t.reporter.avatarInitial}
                                 tone={t.reporter.avatarTone}
+                                src={t.reporter.avatarUrl}
                                 size="sm"
                               />
                               <span>{t.reporter.name}</span>

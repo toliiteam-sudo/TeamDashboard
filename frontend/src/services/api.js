@@ -223,6 +223,13 @@ export const api = {
       retry: true,
       timeoutMs: 25000,
     }),
+  getGoogleAuthConfig: () => request('/auth/google-config'),
+  loginWithGoogle: (credential) =>
+    request('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential }),
+      timeoutMs: 25000,
+    }),
   getMe: () => request('/auth/me'),
   getProjects: (params = {}, options = {}) => {
     const qs = new URLSearchParams();

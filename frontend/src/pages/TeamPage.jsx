@@ -163,6 +163,7 @@ export function TeamPage() {
                     <Avatar
                       initial={m.user.avatarInitial}
                       tone={m.user.avatarTone}
+                      src={m.user.avatarUrl}
                       size="lg"
                     />
                     <div>
@@ -291,6 +292,7 @@ export function TeamPage() {
                               <Avatar
                                 initial={member.avatarInitial}
                                 tone={member.avatarTone}
+                                src={member.avatarUrl}
                                 size="sm"
                               />
                               <span>

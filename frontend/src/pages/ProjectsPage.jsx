@@ -740,6 +740,7 @@ export function ProjectsPage() {
                     <Avatar
                       initial={m.user?.avatarInitial || m.user?.name?.charAt(0) || 'U'}
                       tone={m.user?.avatarTone || 'blue'}
+                      src={m.user?.avatarUrl}
                       size="sm"
                     />
                     <div>
