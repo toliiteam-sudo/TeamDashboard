@@ -121,6 +121,9 @@ export function Topbar({ breadcrumb = 'Dashboard', onOpenMobileNav }) {
         >
           <MenuIcon size={18} />
         </button>
+        <Link to="/" className="tolii-topbar__brand" aria-label="Go to Team Dashboard home">
+          <img src="/tolii-logo.png" alt="TOLII" className="tolii-topbar__logo" />
+        </Link>
         {activeProject && (
           <span
             className={`tolii-topbar-project-pill ${

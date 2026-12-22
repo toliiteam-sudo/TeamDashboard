@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useProject } from '../../context/ProjectContext';
 import { canSeeProjectsNav } from '../../utils/projectManagement';
@@ -69,10 +69,13 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
         <div className="tolii-sidebar-backdrop" onClick={onCloseMobile} aria-hidden="true" />
       )}
       <aside className={`tolii-sidebar ${mobileOpen ? 'tolii-sidebar--open' : ''}`}>
-        <div className="tolii-sidebar__brand">
-          <div className="tolii-brand-mark">
-            {activeProject?.projectKey ? activeProject.projectKey.charAt(0) : 'T'}
-          </div>
+        <Link
+          to="/"
+          className="tolii-sidebar__brand"
+          onClick={onCloseMobile}
+          aria-label="Go to Team Dashboard home"
+        >
+          <img src="/tolii-logo.png" alt="TOLII logo" className="tolii-brand-logo" />
           <div className="tolii-brand-text">
             <span className="tolii-brand-title">{activeProject?.name || 'Team Workspace'}</span>
             <span className="tolii-brand-sub">
@@ -81,7 +84,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
                 : 'Multi-Project Workspace'}
             </span>
           </div>
-        </div>
+        </Link>
 
         <div className="tolii-project-switcher">
           <label htmlFor="tolii-project-select" className="tolii-project-switcher__label">

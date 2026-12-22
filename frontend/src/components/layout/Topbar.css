@@ -15,6 +15,24 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.tolii-topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+.tolii-topbar__logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  display: block;
+  border-radius: 6px;
 }
 
 .tolii-topbar__menu-btn {
@@ -275,6 +293,36 @@
 }
 
 @media (max-width: 440px) {
+  .tolii-topbar {
+    padding: 0 12px;
+    gap: 6px;
+  }
+
+  .tolii-topbar__left {
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .tolii-topbar__right {
+    gap: 6px;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .tolii-topbar__logo {
+    width: 24px;
+    height: 24px;
+  }
+
+  .tolii-topbar-project-pill {
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+
+  .tolii-topbar-search {
+    min-width: 64px;
+  }
+
   .tolii-breadcrumb__root,
   .tolii-breadcrumb__sep {
     display: none;
